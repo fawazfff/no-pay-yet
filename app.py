@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
 """
 No Pay Yet — before you pay for land, drop the seller's papers into Box.
-Your Sprite agent draws the plot from the survey coordinates and stamps
-DO NOT PAY if it overlaps a plot already in your Box archive, the names
+Your Sprite agent draws the lot from the survey coordinates and stamps
+DO NOT PAY if it overlaps a lot already in your Box archive, the names
 on the papers do not chain together, or a required paper is missing.
 
-Land is where Nigerians lose the most money in one afternoon: the same
-plot sold twice, family land sold by one relative without the family,
-a survey plan whose coordinates describe different ground than the one
+Land is where buyers can lose the most money in one afternoon: the same
+lot sold twice, co-owned land sold by one owner without the others,
+a survey whose coordinates describe different ground than the one
 you were shown. The papers exist. They just never get compared against
-each other, or against the last plot you checked.
+each other, or against the last lot you checked.
 
-Box is the archive that makes the comparison possible: every plot file
+Box is the archive that makes the comparison possible: every lot file
 you have ever checked lives there, the agent reads the new seller's
 bundle from there, and the stamped verdict is uploaded back next to the
 papers. The Box token never enters the Sprite; calls go through the
 Sprites connector gateway, which attaches the credential.
 
 Honest limit, printed on every verdict: this checks the papers against
-each other and against your archive. It cannot search the state Lands
-Registry. A clean stamp means "papers in order, now do the registry
-search with a lawyer and your own surveyor" — never "safe to buy".
+each other and against your archive. It cannot search county records.
+A clean stamp means "papers in order, now do the county records
+search with a title professional and your own surveyor" — never
+"safe to buy".
 
 Integrated Last Price market module: before paying, haggle the seeded
-plot's asking price with Mama Last Price and lock an agreed price with
+lot's asking price with Ms. Last Price and lock an agreed price with
 the DEAL button. The agreed price is shown beside the verdict and
 carried in the verdict packet JSON as agreed_price — price vs papers,
 side by side, because a good price never overrides a DO NOT PAY stamp.
@@ -74,26 +75,27 @@ def is_verdict_packet_name(name):
         os.path.splitext(name)[1] in (".html", ".json")
 
 # Papers a buyer should see before money moves. Title can be any one of
-# TITLE_TYPES; survey + deed are always required; family land also needs
-# the family's written consent.
-TITLE_TYPES = {"c_of_o", "governor_consent", "gazette", "allocation_letter"}
-DOC_TYPES = TITLE_TYPES | {"survey_plan", "deed_of_assignment",
-                           "family_consent", "purchase_receipt",
+# TITLE_TYPES; survey + deed are always required; co-owned land also
+# needs written co-owner consent.
+TITLE_TYPES = {"title_policy", "title_commitment", "county_record", "ownership_certificate"}
+DOC_TYPES = TITLE_TYPES | {"survey_plan", "deed",
+                           "co_owner_consent", "purchase_receipt",
                            "seller_id", "other"}
 
 # Honest archive labelling. The archive is the buyer's own earlier plot
-# files (or, in seeded mode, fictional samples). It is never the state
-# Lands Registry, and no verdict is ever registry-verified.
+# files (or, in seeded mode, fictional samples). It is never the
+# county records, and no verdict is ever verified against them.
 SEEDED_ARCHIVE_LABEL = (
     "SEEDED DEMO ARCHIVE: fictional sample papers, not your Box archive "
-    "and not a Lands Registry search. Nothing here is registry-verified.")
+    "and not a county records search. Nothing here is verified against "
+    "county records.")
 LIVE_ARCHIVE_LABEL = (
-    "YOUR BOX ARCHIVE: plot papers you checked before, synced through "
-    "the Sprites Box connector. This is not a Lands Registry search and "
-    "nothing here is registry-verified.")
+    "YOUR BOX ARCHIVE: lot papers you checked before, synced through "
+    "the Sprites Box connector. This is not a county records search and "
+    "nothing here is verified against county records.")
 REGISTRY_DISCLAIMER = (
-    "No Pay Yet never searches the Lands Registry and never claims "
-    "registry verification. It only compares the seller's papers against "
+    "No Pay Yet never searches county records and never claims "
+    "county-records verification. It only compares the seller's papers "
     "each other and against the archive labelled above.")
 
 # The deterministic gate. Every DO NOT PAY rule is code below, in
@@ -102,14 +104,14 @@ REGISTRY_DISCLAIMER = (
 # verdict_fingerprint, in any paper order.
 GATE_RULES = (
     {"id": "missing_survey", "stamp": "DO NOT PAY",
-     "rule": "No survey plan, or no readable beacon coordinates."},
+     "rule": "No survey, or no readable boundary coordinates."},
     {"id": "missing_deed", "stamp": "DO NOT PAY",
-     "rule": "No deed of assignment in the bundle."},
+     "rule": "No deed in the bundle."},
     {"id": "missing_title", "stamp": "DO NOT PAY",
-     "rule": "No title paper (C of O, Governor's Consent, gazette or "
-             "allocation letter)."},
-    {"id": "missing_family_consent", "stamp": "DO NOT PAY",
-     "rule": "Family land with no written family consent, or consent "
+     "rule": "No title paper (title policy, title commitment, county "
+             "record or ownership certificate)."},
+    {"id": "missing_co_owner_consent", "stamp": "DO NOT PAY",
+     "rule": "Co-owned land with no written co-owner consent, or consent "
              "with fewer than two signatories."},
     {"id": "name_chain_break", "stamp": "DO NOT PAY",
      "rule": "Deed seller is not the title holder."},
@@ -119,13 +121,13 @@ GATE_RULES = (
      "rule": "Claimed size differs from the coordinate-drawn size by "
              "more than 10%."},
     {"id": "archive_overlap", "stamp": "DO NOT PAY",
-     "rule": "Coordinates overlap a plot already in the archive by "
-             "1% or more of this plot."},
+     "rule": "Coordinates overlap a lot already in the archive by "
+             "1% or more of this lot."},
     {"id": "duplicate_title_no", "stamp": "DO NOT PAY",
-     "rule": "Title number already appears on another archive plot."},
+     "rule": "Title number already appears on another archive lot."},
     {"id": "recycled_paper", "stamp": "DO NOT PAY",
      "rule": "A paper is byte-for-byte identical to a paper in another "
-             "plot's file."},
+             "lot's file."},
 )
 
 
@@ -179,15 +181,16 @@ class Config:
 # --------------------------------------------------------------------------
 
 _TYPE_ALIASES = [
-    (r"family consent|consent of.*family", "family_consent"),
-    (r"c\.?\s*of\s*o|certificate of occupancy", "c_of_o"),
-    (r"governor'?s consent", "governor_consent"),
-    (r"gazette|excision", "gazette"),
-    (r"allocation", "allocation_letter"),
+    (r"co-?owner consent|consent of.*co-?owners?", "co_owner_consent"),
+    (r"title commitment", "title_commitment"),
+    (r"title policy", "title_policy"),
+    (r"county record|recorded (?:deed|instrument)", "county_record"),
+    (r"ownership certificate|certificate of ownership",
+     "ownership_certificate"),
     (r"survey", "survey_plan"),
-    (r"deed", "deed_of_assignment"),
+    (r"deed", "deed"),
     (r"receipt", "purchase_receipt"),
-    (r"\bid\b|identity|nin|passport|driver", "seller_id"),
+    (r"\bid\b|identity|passport|driver", "seller_id"),
 ]
 
 
@@ -239,8 +242,8 @@ def _clean_coords(pts):
         out.pop()
     if len(out) < 3:
         return []
-    # Latitude/longitude beacons (small fractional degrees, tiny span)
-    # are converted to local metres so area/overlap mean something.
+    # Latitude/longitude boundary markers (small fractional degrees, tiny span)
+    # are converted to local feet so area/overlap mean something.
     xs = [c[0] for c in out]
     ys = [c[1] for c in out]
     if (all(abs(x) <= 180 for x in xs) and all(abs(y) <= 90 for y in ys)
@@ -248,19 +251,19 @@ def _clean_coords(pts):
             and any(x != int(x) or y != int(y) for x, y in out)
             and max(max(xs) - min(xs), max(ys) - min(ys)) < 0.5):
         lat0 = sum(ys) / len(ys)
-        kx = 111320.0 * max(0.2, math.cos(math.radians(lat0)))
-        out = [((x - xs[0]) * kx, (y - ys[0]) * 110540.0) for x, y in out]
+        kx = 365228.0 * max(0.2, math.cos(math.radians(lat0)))
+        out = [((x - xs[0]) * kx, (y - ys[0]) * 362538.0) for x, y in out]
     return out
 
 
 def parse_coordinates(text):
-    """Beacon coordinates: (0,0) (30,0) ... or a labelled bare list
-    0,0; 30,0; 30,20. Metres on a local grid, or lat/lng degrees."""
+    """Boundary coordinates: (0,0) (100,0) ... or a labelled bare list
+    0,0; 100,0; 100,65. Feet on a local grid, or lat/lng degrees."""
     if not text:
         return []
     text = str(text).replace("\ufeff", "")
     for line in text.splitlines():
-        if re.search(r"coordinate|beacon|boundary", line, re.I):
+        if re.search(r"coordinate|boundary", line, re.I):
             pts = [(float(x), float(y))
                    for x, y in _COORD_RE.findall(line)]
             if len(pts) < 3:
@@ -274,9 +277,10 @@ def parse_coordinates(text):
 
 
 def _amount(raw):
-    """A money/area amount as written on Nigerian papers: 'NGN
-    38,000,000', '38 million', '600 sqm', '1 plot (600 sqm)',
-    '60x100ft', '0.06 hectares'. Never concatenates separate numbers."""
+    """A money/area amount as written on the papers: '$380,000',
+    '380 thousand', '6,500 sq ft', '1 lot (6,500 sq ft)', '100x65ft',
+    '0.15 acres'. Areas come back in square feet. Never concatenates
+    separate numbers."""
     if raw is None:
         return None
     text = str(raw).strip().lower().replace("\ufeff", "")
@@ -287,19 +291,22 @@ def _amount(raw):
                       r"\s*(ft|feet|m|metres?|meters?)\b", text)
         if m:
             area = float(m.group(1)) * float(m.group(2))
-            if m.group(3) in ("ft", "feet"):
-                area *= 0.092903
+            if m.group(3) not in ("ft", "feet"):
+                area *= 10.7639  # square metres -> square feet
             return str(Decimal(str(area)).quantize(Decimal("0.01")))
-        m = re.search(r"([\d,]+(?:\.\d+)?)\s*(?:sqm|sq\.?\s*m|"
-                      r"square\s*metres?)\b", text)
+        m = re.search(r"([\d,]+(?:\.\d+)?)\s*(sq\.?\s*ft|"
+                      r"square\s*feet|sq\.?\s*m|square\s*metres?)\b",
+                      text)
         if m:
-            return str(Decimal(m.group(1).replace(",", ""))
-                       .quantize(Decimal("0.01")))
+            value = float(m.group(1).replace(",", ""))
+            if "m" in m.group(2):
+                value *= 10.7639
+            return str(Decimal(str(value)).quantize(Decimal("0.01")))
         m = re.search(r"([\d,]+(?:\.\d+)?)\s*(hectares?|ha|acres?)\b",
                       text)
         if m:
-            factor = 10000 if m.group(2).startswith(("hect", "ha")) \
-                else 4046.86
+            factor = 107639.0 if m.group(2).startswith(("hect", "ha")) \
+                else 43560.0
             return str(Decimal(str(float(m.group(1).replace(",", ""))
                                    * factor)).quantize(Decimal("0.01")))
         m = re.search(r"([\d,]+(?:\.\d+)?)\s*(million|billion|"
@@ -365,17 +372,17 @@ def parse_paper_text(text, filename="paper.txt"):
     text = str(text or "").replace("\ufeff", "")
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     signatories = _split_signatories(_labelled(
-        lines, [r"signatories", r"signed by", r"family signatories",
+        lines, [r"signatories", r"signed by", r"co-?owner signatories",
                 r"signatory names?"]))
-    area_raw = _labelled(lines, [r"area(?:\s*\(sqm\))?", r"plot size",
-                                 r"size of (?:the )?plot", r"size",
+    area_raw = _labelled(lines, [r"area(?:\s*\(sq ft\))?", r"lot size",
+                                 r"size of (?:the )?lot", r"size",
                                  r"land size"])
     stem = os.path.splitext(os.path.basename(filename or "paper"))[0]
     return {
         "doc_type": doc_type_from(text, filename),
         "plot_id": normalize_plot_id(
-            _labelled(lines, [r"plot(?:\s*(?:id|no\.?|number))?",
-                              r"plot name"]),
+            _labelled(lines, [r"(?:lot|plot)(?:\s*(?:id|no\.?|number))?",
+                              r"(?:lot|plot) name"]),
             fallback=normalize_plot_id(stem)),
         "location": _labelled(lines, [r"location", r"address",
                                       r"area name", r"situate(?:d)? at",
@@ -391,26 +398,30 @@ def parse_paper_text(text, filename="paper.txt"):
             r"title holder(?:'s)?(?:\s+name)?",
             r"registered owner(?:'s)?(?:\s+name)?",
             r"holder(?:'s)?(?:\s+name)?",
-            r"owner(?:'s)?(?:\s+name)?", r"occupier",
+            r"owner(?:'s)?(?:\s+name)?",
             r"name of (?:the )?(?:holder|owner)"]),
         "title_no": _labelled(lines, [
-            r"title (?:no\.?|number)", r"c\.? of o\.? (?:no\.?|number)",
+            r"title (?:no\.?|number)",
+            r"policy (?:no\.?|number)",
             r"certificate (?:no\.?|number)",
-            r"registration (?:no\.?|number)", r"file (?:no\.?|number)",
+            r"instrument (?:no\.?|number)",
+            r"recording (?:no\.?|number)", r"file (?:no\.?|number)",
             r"deed (?:no\.?|number)"]),
-        "title_kind": (_labelled(lines, [r"land type", r"title type",
+        "title_kind": (_labelled(lines, [r"ownership", r"land type",
+                                         r"title type",
                                          r"tenure"]) or "").lower() or None,
-        "family_name": _labelled(lines, [r"family name", r"family"]),
+        "co_owner_name": _labelled(lines, [r"co-?owners?", r"owner group"]),
         "signatories": signatories,
         "surveyor": _labelled(lines, [r"surveyor(?:'s)?(?:\s+name)?",
                                       r"prepared by"]),
-        "surveyor_reg": _labelled(lines, [
-            r"surveyor reg(?:istration)?(?:\s*(?:no\.?|number))?",
-            r"surcon(?:\s*reg(?:istration)?)?(?:\s*(?:no\.?|number))?",
+        "surveyor_license": _labelled(lines, [
+            r"surveyor (?:license|licence|reg(?:istration)?)"
+            r"(?:\s*(?:no\.?|number))?",
+            r"license (?:no\.?|number)",
             r"reg(?:istration)? (?:no\.?|number)"]),
         "coordinates": parse_coordinates(text),
-        "claimed_area_sqm": _amount(area_raw),
-        "price_ngn": _amount(_labelled(lines, [
+        "claimed_area_sqft": _amount(area_raw),
+        "price_usd": _amount(_labelled(lines, [
             r"price", r"purchase price", r"amount", r"consideration",
             r"sum of"])),
         "doc_date": _date(_labelled(lines, [
@@ -429,7 +440,7 @@ def _field(row, *names):
 
 
 def _record_to_paper(row, filename):
-    coords_raw = _field(row, "coordinates", "beacons") or ""
+    coords_raw = _field(row, "coordinates", "boundary") or ""
     sig_raw = _field(row, "signatories") or ""
     dtype = (_field(row, "doc_type", "document", "type") or "").lower()
     dtype = re.sub(r"[^a-z_]", "_", dtype).strip("_")
@@ -437,20 +448,21 @@ def _record_to_paper(row, filename):
         dtype = doc_type_from(dtype, filename)
     return {
         "doc_type": dtype,
-        "plot_id": normalize_plot_id(_field(row, "plot_id", "plot")),
+        "plot_id": normalize_plot_id(_field(row, "plot_id", "lot_id",
+                                            "lot", "plot")),
         "location": _field(row, "location", "address"),
         "seller": _field(row, "seller", "vendor", "assignor"),
         "buyer": _field(row, "buyer", "assignee"),
         "title_holder": _field(row, "title_holder", "holder", "owner"),
         "title_no": _field(row, "title_no", "registration_no"),
         "title_kind": (_field(row, "title_kind", "land_type") or "").lower() or None,
-        "family_name": _field(row, "family_name", "family"),
+        "co_owner_name": _field(row, "co_owner_name", "co_owners"),
         "signatories": _split_signatories(sig_raw),
         "surveyor": _field(row, "surveyor"),
-        "surveyor_reg": _field(row, "surveyor_reg", "surcon"),
+        "surveyor_license": _field(row, "surveyor_license", "license_no"),
         "coordinates": parse_coordinates(coords_raw),
-        "claimed_area_sqm": _amount(_field(row, "claimed_area_sqm", "area_sqm", "area")),
-        "price_ngn": _amount(_field(row, "price_ngn", "price", "amount")),
+        "claimed_area_sqft": _amount(_field(row, "claimed_area_sqft", "area_sqft", "area")),
+        "price_usd": _amount(_field(row, "price_usd", "price", "amount")),
         "doc_date": _date(_field(row, "doc_date", "date", "issued")),
     }
 
@@ -468,10 +480,10 @@ def extract_papers(filename, data: bytes):
         return [{"doc_type": doc_type_from("", filename),
                  "plot_id": normalize_plot_id(stem), "location": None,
                  "seller": None, "buyer": None, "title_holder": None,
-                 "title_no": None, "title_kind": None, "family_name": None,
-                 "signatories": [], "surveyor": None, "surveyor_reg": None,
-                 "coordinates": [], "claimed_area_sqm": None,
-                 "price_ngn": None, "doc_date": None,
+                 "title_no": None, "title_kind": None, "co_owner_name": None,
+                 "signatories": [], "surveyor": None, "surveyor_license": None,
+                 "coordinates": [], "claimed_area_sqft": None,
+                 "price_usd": None, "doc_date": None,
                  "_paper_sha256": file_digest}]
     text = data.decode("utf-8-sig", errors="replace")
     papers = None
@@ -527,7 +539,7 @@ def extract_papers(filename, data: bytes):
 
 
 # --------------------------------------------------------------------------
-# Geometry: plot polygons from beacon coordinates (metres, local grid).
+# Geometry: lot polygons from boundary coordinates (feet, local grid).
 # --------------------------------------------------------------------------
 
 def polygon_area(pts):
@@ -549,14 +561,14 @@ def _segments_cross(p1, p2, p3, p4):
 
 
 def polygon_is_valid(pts):
-    """A survey must draw real ground: at least 3 distinct beacons,
+    """A survey must draw real ground: at least 3 distinct boundary markers,
     non-zero area, and edges that do not cross (no bow-tie plots)."""
     if len(pts) < 3 or len(set(map(tuple, pts))) < 3:
         return False
     if polygon_area(pts) <= 0.5:
         return False
     n = len(pts)
-    if n <= 64:  # crossing check is O(n^2); beacons are few in practice
+    if n <= 64:  # crossing check is O(n^2); boundary markers are few in practice
         for i in range(n):
             for j in range(i + 2, n):
                 if i == 0 and j == n - 1:
@@ -630,7 +642,7 @@ def _point_in(pt, poly):
 
 
 def overlap_area(a, b):
-    """Square metres where two plots sit on the same ground."""
+    """Square feet where two lots sit on the same ground."""
     if len(a) < 3 or len(b) < 3:
         return 0.0
     if _is_convex(b):
@@ -658,7 +670,7 @@ def overlap_area(a, b):
 
 # --------------------------------------------------------------------------
 # The checks. Hard flags stamp DO NOT PAY. Warnings stamp CHECK FIRST.
-# Nothing here ever stamps "safe": the registry search is still owed.
+# Nothing here ever stamps "safe": the county records search is still owed.
 # --------------------------------------------------------------------------
 
 def normalize_name(name):
@@ -666,9 +678,8 @@ def normalize_name(name):
                                       str(name or "").lower())).strip()
 
 
-_TITLES = {"mr", "mrs", "miss", "ms", "dr", "chief", "alhaji", "alhaja",
-           "engr", "barrister", "hon", "pastor", "imam", "prince",
-           "princess", "otunba", "oba", "the", "and", "of"}
+_TITLES = {"mr", "mrs", "miss", "ms", "dr", "hon", "rev", "the", "and",
+           "of"}
 _GENERIC_NAME_TOKENS = _TITLES | {"family", "estate", "company", "limited",
                                   "ltd", "sons", "brothers", "properties",
                                   "ventures", "unknown", "none"}
@@ -727,9 +738,9 @@ def papers_fingerprint(papers):
     for p in _sorted_papers(papers):
         canonical.append({k: p.get(k) for k in (
             "plot_id", "doc_type", "location", "seller", "buyer",
-            "title_holder", "title_no", "title_kind", "family_name",
-            "signatories", "surveyor", "surveyor_reg", "coordinates",
-            "claimed_area_sqm", "price_ngn", "doc_date", "source_sha256")})
+            "title_holder", "title_no", "title_kind", "co_owner_name",
+            "signatories", "surveyor", "surveyor_license", "coordinates",
+            "claimed_area_sqft", "price_usd", "doc_date", "source_sha256")})
     return sha256_hex(json.dumps(
         canonical, sort_keys=True, ensure_ascii=False).encode())
 
@@ -747,7 +758,7 @@ def plot_summary(plot_id, papers):
                    and p["coordinates"]), None)
     coords = survey["coordinates"] if survey else []
     deed = next((p for p in papers
-                 if p["doc_type"] == "deed_of_assignment"), None)
+                 if p["doc_type"] == "deed"), None)
     title = next((p for p in papers if p["doc_type"] in TITLE_TYPES),
                  None)
     receipt = next((p for p in papers
@@ -766,11 +777,11 @@ def plot_summary(plot_id, papers):
         "title_holder": pick("title_holder", title),
         "title_no": pick("title_no", title),
         "title_kind": pick("title_kind", title),
-        "family_name": pick("family_name", title),
-        "price_ngn": pick("price_ngn", deed, receipt),
+        "co_owner_name": pick("co_owner_name", title),
+        "price_usd": pick("price_usd", deed, receipt),
         "coordinates": [list(c) for c in coords],
-        "computed_area_sqm": round(polygon_area(coords), 1) if coords else None,
-        "claimed_area_sqm": pick("claimed_area_sqm", survey),
+        "computed_area_sqft": round(polygon_area(coords), 1) if coords else None,
+        "claimed_area_sqft": pick("claimed_area_sqft", survey),
         "doc_types": sorted({p["doc_type"] for p in papers}),
         "paper_count": len(papers),
     }
@@ -795,51 +806,52 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
             rules_fired.append(rule_id)
     types = {p["doc_type"] for p in mine}
     surveys = [p for p in mine if p["doc_type"] == "survey_plan"]
-    deeds = [p for p in mine if p["doc_type"] == "deed_of_assignment"]
+    deeds = [p for p in mine if p["doc_type"] == "deed"]
     titles = [p for p in mine if p["doc_type"] in TITLE_TYPES]
     valid_surveys = [p for p in surveys
                      if polygon_is_valid([tuple(c) for c in
                                           p["coordinates"]])]
 
     if not surveys:
-        flag("missing_survey", "No survey plan in the bundle. Without beacon "
+        flag("missing_survey", "No survey in the bundle. Without boundary "
                     "coordinates nobody can say which ground is being sold.")
     elif not any(p["coordinates"] for p in surveys):
-        flag("missing_survey", "Survey plan has no readable beacon coordinates, so "
-                    "the plot cannot be drawn or compared.")
+        flag("missing_survey", "Survey has no readable boundary coordinates, so "
+                    "the lot cannot be drawn or compared.")
     elif not valid_surveys:
-        flag("missing_survey", "Survey coordinates do not draw a real plot: "
-                    "the beacons are in a line, repeat, or cross over "
+        flag("missing_survey", "Survey coordinates do not draw a real lot: "
+                    "the boundary markers are in a line, repeat, or cross over "
                     "themselves, so the ground cannot be compared.")
     elif len(valid_surveys) < len([p for p in surveys if p["coordinates"]]):
-        flag("missing_survey", "One survey plan in the bundle has beacon "
-                    "coordinates that do not draw a real plot. Every "
+        flag("missing_survey", "One survey in the bundle has boundary "
+                    "coordinates that do not draw a real lot. Every "
                     "survey in the file has to describe real ground.")
     if not deeds:
-        flag("missing_deed", "No deed of assignment in the bundle.")
+        flag("missing_deed", "No deed in the bundle.")
     if not titles:
-        flag("missing_title", "No title paper at all: no C of O, Governor's Consent, "
-                    "gazette or allocation letter.")
-    # Family land is decided by the title paper, not by a stray consent.
-    is_family = False
+        flag("missing_title", "No title paper at all: no title policy, title "
+                    "commitment, county record or ownership certificate.")
+    # Co-owned land is decided by the title paper, not by a stray consent.
+    is_co_owned = False
     for title in titles:
         kind = (title.get("title_kind") or "").lower()
-        fam = normalize_name(title.get("family_name"))
-        if ("family" in kind and "non" not in kind
-                and "not family" not in kind) or \
-                (fam and fam not in ("none", "no", "na", "n a")):
-            is_family = True
-    if is_family:
-        consents = [p for p in mine if p["doc_type"] == "family_consent"]
+        owners = normalize_name(title.get("co_owner_name"))
+        if ("co-owned" in kind or "co owned" in kind
+                or "heirs" in kind) or \
+                (owners and owners not in ("none", "no", "na", "n a")):
+            is_co_owned = True
+    if is_co_owned:
+        consents = [p for p in mine if p["doc_type"] == "co_owner_consent"]
         best = max((len(_split_signatories("; ".join(
             p.get("signatories") or []))) for p in consents), default=0)
         if not consents:
-            flag("missing_family_consent", "This is family land but there is no written family "
-                        "consent. One relative cannot sell family land alone.")
+            flag("missing_co_owner_consent", "This is co-owned land but there is no written "
+                        "co-owner consent. One co-owner cannot sell the "
+                        "whole lot alone.")
         elif best < 2:
-            flag("missing_family_consent", "Family consent carries fewer than two "
-                        "different signatories. The head of family and "
-                        "principal members should sign.")
+            flag("missing_co_owner_consent", "Co-owner consent carries fewer than two "
+                        "different signatories. At least two co-owners "
+                        "should sign.")
 
     # Name chain: every deed seller against every title holder.
     for deed in deeds:
@@ -858,8 +870,8 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     # Claimed size vs the ground each survey actually describes.
     for survey in valid_surveys:
         computed = polygon_area([tuple(c) for c in survey["coordinates"]])
-        claimed_raw = survey.get("claimed_area_sqm") or \
-            summary["claimed_area_sqm"]
+        claimed_raw = survey.get("claimed_area_sqft") or \
+            summary["claimed_area_sqft"]
         if claimed_raw:
             try:
                 claimed = float(claimed_raw)
@@ -868,8 +880,8 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
             if claimed and math.isfinite(claimed) and \
                     abs(claimed - computed) / claimed > 0.10:
                 flag("area_mismatch", f"Size does not match the survey: papers claim "
-                            f"{claimed:,.0f} sqm, the beacon coordinates draw "
-                            f"{computed:,.0f} sqm.")
+                            f"{claimed:,.0f} sq ft, the boundary coordinates draw "
+                            f"{computed:,.0f} sq ft.")
 
     # Archive checks: every other plot file ever checked is compared,
     # survey against survey, not just the first paper of each.
@@ -902,13 +914,13 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
                 round(pct_exact, 1)
             overlaps.append({"plot_id": other_id,
                              "location": other["location"],
-                             "overlap_sqm": round(shared, 1),
+                             "overlap_sqft": round(shared, 1),
                              "overlap_pct_of_this_plot": pct})
             if pct_exact >= 1:
                 flag(
                     "archive_overlap",
-                    f"This plot sits on ground already in your archive: "
-                    f"{shared:,.0f} sqm ({pct}% of this plot) overlaps "
+                    f"This lot sits on ground already in your archive: "
+                    f"{shared:,.0f} sq ft ({pct}% of this lot) overlaps "
                     f"{other_id}"
                     f"{' at ' + other['location'] if other['location'] else ''}. "
                     f"Same ground, second seller — that is a double sale "
@@ -923,13 +935,13 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
                          if normalize_name(t.get("title_no")) in dup)
             flag("duplicate_title_no", f"Title number {shown} already "
                         f"appears in your archive on {other_id}. One title "
-                        f"cannot cover two different plots.")
+                        f"cannot cover two different lots.")
     my_hashes = {p["source_sha256"] for p in mine}
     for p in _sorted_papers(all_papers):
         if p["plot_id"] != plot_id and p["source_sha256"] in my_hashes:
             flag("recycled_paper", f"One paper in this bundle is byte-for-byte the "
                         f"same file as a paper for {p['plot_id']} "
-                        f"({p['source_name']}). Recycled papers, new plot name.")
+                        f"({p['source_name']}). Recycled papers, new lot name.")
             break
 
     if "seller_id" not in types:
@@ -947,17 +959,16 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     if "purchase_receipt" not in types:
         warn.append("No purchase receipt yet — normal before payment, but "
                     "do not pay without one being issued.")
-    if surveys and not any(p.get("surveyor_reg") for p in surveys):
-        warn.append("Survey plan names no registered surveyor number. "
-                    "Your own surveyor should chart this plot anyway.")
-    elif surveys and not any(re.search(r"\d", p.get("surveyor_reg") or "")
+    if surveys and not any(p.get("surveyor_license") for p in surveys):
+        warn.append("Survey names no licensed surveyor number. "
+                    "Your own surveyor should verify this lot anyway.")
+    elif surveys and not any(re.search(r"\d", p.get("surveyor_license") or "")
                              for p in surveys):
-        warn.append("Surveyor registration on the plan carries no "
-                    "number. Your own surveyor should chart this "
-                    "plot anyway.")
-    if not summary["price_ngn"]:
+        warn.append("Surveyor license on the survey carries no number. "
+                    "Your own surveyor should verify this lot anyway.")
+    if not summary["price_usd"]:
         warn.append("No price on the papers. Get the full price, including "
-                    "development and documentation fees, in writing.")
+                    "closing costs and fees, in writing.")
 
     if hard:
         stamp = "DO NOT PAY"
@@ -989,11 +1000,11 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
             }, sort_keys=True, ensure_ascii=False).encode()),
         },
         "next_step": ("Do not transfer anything. Put these flags to the "
-                      "seller and your lawyer first." if hard else
+                      "seller and your title professional first." if hard else
                       "Papers agree with each other and your archive. Now "
-                      "the part no agent can do: Lands Registry search, "
-                      "your own surveyor charting the beacons, and a "
-                      "lawyer before payment."),
+                      "the part no agent can do: county records search, "
+                      "your own surveyor verifying the boundary markers, and a "
+                      "title professional before payment."),
         "papers": [{k: p.get(k) for k in
                     ("id", "doc_type", "source_name", "source_sha256",
                      "source_origin", "box_file_id", "doc_date")}
@@ -1002,11 +1013,11 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
 
 
 # --------------------------------------------------------------------------
-# Last Price market module (adapted from the shared haggle engine in
-# haggle-auntie/haggle.py, trimmed to the land sale and embedded here so
+# Last Price market module (adapted from the shared haggle engine,
+# trimmed to the land sale and embedded here so
 # this repo stays self-contained). Deterministic, no network, no model.
 #
-# The floor rule lives in code, not in a prompt: Mama Last Price has a
+# The floor rule lives in code, not in a prompt: Ms. Last Price has a
 # secret floor for the seeded plot and every price the engine sets passes
 # through _guard_last_price(), so no argument, offer or plea — however
 # good — can take the price below it. The floor value is server-side
@@ -1018,78 +1029,78 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
 # when it is live; until then nothing here claims to be voice.
 # --------------------------------------------------------------------------
 
-LAST_PRICE_PLOT_ID = "SANGOTEDO-12"
-LAST_PRICE_ASKING = 38_000_000  # seeded deed price for SANGOTEDO-12
-_LAST_PRICE_FLOOR = 29_500_000  # server-side only, never sent to client
+LAST_PRICE_PLOT_ID = "AUSTIN-12"
+LAST_PRICE_ASKING = 380_000  # seeded deed price for AUSTIN-12
+_LAST_PRICE_FLOOR = 318_000  # server-side only, never sent to client
 LAST_PRICE_INPUT_MODE = "typed demo fallback"
 LAST_PRICE_VOICE_NOTE = ("Voice haggling runs through the Deepgram "
                          "connector when it is live; until then the "
                          "typed box is the labelled demo fallback.")
 
-# category -> (points, patterns, Mama's acknowledgement)
+# category -> (points, patterns, the seller's acknowledgement)
 _LAST_PRICE_ARGUMENTS = [
     ("papers_risk", 28,
-     [r"overlap", r"double sale", r"family consent", r"no consent",
+     [r"overlap", r"double sale", r"co-?owner consent", r"no consent",
       r"name.{0,20}chain", r"title holder", r"survey", r"\bpapers?\b",
-      r"\bdeed\b", r"registry", r"omo onile", r"risk"],
-     "you don look the papers well"),
+      r"\bdeed\b", r"county records", r"title", r"risk"],
+     "you have checked the papers carefully"),
     ("competitor", 22,
-     [r"other plot", r"another (plot|seller|land)", r"cheaper (elsewhere|there)",
-      r"next (plot|street)", r"market price", r"competitor",
-      r"they (sell|dey sell) (it )?(for|at)"],
-     "you don check other plot"),
+     [r"other (lot|plot)", r"another (lot|plot|seller|land)",
+      r"cheaper (elsewhere|there)", r"next (lot|street)",
+      r"market price", r"competitor", r"comparable", r"\bcomps?\b"],
+     "you have compared other lots"),
     ("cash_ready", 20,
-     [r"cash (is )?ready", r"pay (today|now)", r"transfer today",
-      r"money (is )?ready", r"full payment", r"i get the money"],
-     "your money ready"),
+     [r"cash (is )?ready", r"pay (today|now)", r"wire today",
+      r"money (is )?ready", r"full payment", r"funds (are )?ready",
+      r"pre-?approved"],
+     "your funds are ready"),
     ("regular", 18,
      [r"regular customer", r"\bregular\b", r"loyal", r"referral",
-      r"bought .{0,20}before", r"my family buy", r"your customer"],
-     "my regular customer"),
+      r"bought .{0,20}before", r"repeat buyer", r"your customer"],
+     "you are a repeat buyer"),
     ("bulk", 15,
-     [r"two plots", r"buy (two|three|\d+)", r"another buyer",
+     [r"two (lots|plots)", r"buy (two|three|\d+)", r"another buyer",
       r"bring .{0,20}buyer", r"\bbulk\b"],
-     "you wan bring more business"),
+     "you may bring more business"),
     ("pity", 12,
-     [r"\babeg\b", r"student", r"no money", r"i no get", r"\bbroke\b",
-      r"please", r"children|pikin", r"salary never", r"help me",
-      r"for god", r"first land"],
-     "you don beg me well"),
+     [r"student", r"tight budget", r"\bbroke\b", r"please",
+      r"children|kids", r"help me", r"first (lot|home|land)"],
+     "you asked politely"),
     ("quality", 12,
-     [r"no road|bad road", r"no water", r"no light", r"waterlog",
-      r"swamp", r"too far", r"no fence", r"\bbush\b", r"no development"],
-     "you talk true about the area"),
+     [r"poor road|bad road|no road access", r"no (water|utilities|sewer)",
+      r"flood", r"too far", r"no fence", r"undeveloped",
+      r"no development"],
+     "you are right about the lot"),
     ("complaint", 5,
-     [r"too cost", r"too expensive", r"price (high|too much)",
-      r"cost too much", r"e cost", r"too much"],
-     "price pain you"),
+     [r"too expensive", r"price (is )?(high|too much)",
+      r"costs? too much", r"too much"],
+     "the price is a stretch for you"),
 ]
 
-_LAST_PRICE_GREETING = [r"\bauntie\b", r"\bmama\b",
-                        r"good (morning|afternoon|evening)", r"\bma\b"]
-_LAST_PRICE_WALK_AWAY = [r"i (will|go|dey) (go|leave|waka)", r"forget it",
-                         r"i dey waka", r"make i go", r"i'?ll walk",
+_LAST_PRICE_GREETING = [r"\bhello\b", r"\bhi\b", r"ms\.? last price",
+                        r"good (morning|afternoon|evening)"]
+_LAST_PRICE_WALK_AWAY = [r"i (will|am going to) (go|leave|walk away)",
+                         r"forget it", r"i'?ll walk", r"walk away",
                          r"last chance", r"or i (go|leave)"]
-_LAST_PRICE_RUDE = [r"\bstupid\b", r"\bthief\b", r"you dey craze",
-                    r"\bfool\b", r"shut up", r"\b419\b", r"\bscammer\b"]
-_LAST_PRICE_DEAL = [r"\bdeal\b", r"agreed|i agree", r"i go buy am",
-                    r"take am", r"i go take", r"\bsold\b",
-                    r"make we do am", r"i accept", r"i gree"]
+_LAST_PRICE_RUDE = [r"\bstupid\b", r"\bthief\b", r"\bfool\b",
+                    r"shut up", r"\bscammer\b", r"\bidiot\b"]
+_LAST_PRICE_DEAL = [r"\bdeal\b", r"agreed|i agree", r"i'?ll (buy|take) it",
+                    r"\bsold\b", r"i accept"]
 _LAST_PRICE_NO_DEAL = [r"\bno deal\b", r"not (a |the )?deal",
-                       r"don'?t agree", r"do not agree", r"no agree",
-                       r"i no gree", r"not agreed", r"no be deal",
-                       r"never (agree|deal)", r"not sold", r"no accept"]
+                       r"don'?t agree", r"do not agree",
+                       r"not agreed", r"never (agree|deal)",
+                       r"not sold", r"do not accept"]
 
 
 def _guard_last_price(current, proposed):
     """The code-guarded floor. The ONLY way a haggle price is ever set:
     a haggle can hold or drop the price, never raise it, and never —
-    for any argument, offer, threat or plea — go below Mama's floor."""
+    for any argument, offer, threat or plea — go below Ms. Last Price's floor."""
     return max(_LAST_PRICE_FLOOR, min(current, int(proposed)))
 
 
-def _naira(amount):
-    return f"₦{int(amount):,}"
+def _usd(amount):
+    return f"${int(amount):,}"
 
 
 def new_last_price_state():
@@ -1105,12 +1116,11 @@ def new_last_price_state():
         "round": 0,
         "patience": 100,
         "used_categories": {},
-        "reply": (f"Welcome, my customer! Na Mama Last Price be this. "
-                  f"The {LAST_PRICE_PLOT_ID} plot na "
-                  f"{_naira(LAST_PRICE_ASKING)}. Talk to me — if your "
-                  f"argument sweet, price go drop. But hear me well: "
-                  f"even if we agree price, check the papers stamp "
-                  f"before you pay anybody."),
+        "reply": (f"Hello, I am Ms. Last Price. The {LAST_PRICE_PLOT_ID} "
+                  f"lot is listed at {_usd(LAST_PRICE_ASKING)}. Make "
+                  f"your case and the price may drop. But even if we "
+                  f"agree on price, check the papers stamp before "
+                  f"you pay anyone."),
         "history": [],
     }
 
@@ -1121,7 +1131,7 @@ def last_price_view(state):
     return {
         "module": "Last Price market module",
         "present": True,
-        "seller_name": "Mama Last Price",
+        "seller_name": "Ms. Last Price",
         "plot_id": state["plot_id"],
         "asking_price": state["asking_price"],
         "current_price": state["current_price"],
@@ -1143,19 +1153,34 @@ def _lp_hits(patterns, text):
 
 
 def extract_land_offer(text):
-    """A naira amount the buyer named: '30 million', '₦30,000,000',
-    '30000000'. Returns None when no plausible land offer is named."""
+    """A dollar amount the buyer named: '$300,000', '300k',
+    '300 thousand', 'three hundred thousand dollars', '300000'.
+    Returns None when no plausible land offer is named."""
     t = (text or "").lower()
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:million|m)\b", t)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(million|thousand|k)\b", t)
     if m:
-        return int(float(m.group(1)) * 1_000_000)
-    words = {"ten": 10, "fifteen": 15, "twenty": 20, "twenty five": 25,
-             "twenty-five": 25, "thirty": 30, "thirty five": 35,
-             "thirty-five": 35, "forty": 40, "fifty": 50}
-    for word, value in words.items():
-        if re.search(rf"\b{word}\s+million\b", t):
-            return value * 1_000_000
-    m = re.search(r"(?:₦|ngn\s*)?(\d{1,3}(?:,\d{3})+|\d{7,9})\b", t)
+        factor = 1_000_000 if m.group(2) == "million" else 1_000
+        return int(float(m.group(1)) * factor)
+    ones = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+            "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+            "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+            "fifteen": 15, "sixteen": 16, "seventeen": 17,
+            "eighteen": 18, "nineteen": 19}
+    tens = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+            "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+    m = re.search(
+        r"\b(" + "|".join(ones) + r")\s+hundred"
+        r"(?:\s+(?:and\s+)?(" + "|".join(tens) + r")"
+        r"(?:[-\s](" + "|".join(ones) + r"))?)?"
+        r"\s+(thousand|million)\b", t)
+    if m:
+        value = ones[m.group(1)] * 100
+        if m.group(2):
+            value += tens[m.group(2)]
+        if m.group(3):
+            value += ones[m.group(3)]
+        return value * (1_000_000 if m.group(4) == "million" else 1_000)
+    m = re.search(r"(?:\$|usd\s*)?(\d{1,3}(?:,\d{3})+|\d{5,9})\b", t)
     if m:
         try:
             return int(m.group(1).replace(",", ""))
@@ -1179,12 +1204,12 @@ def _score_land_argument(text, state):
             score += pts
             cats.append(cat)
             reasons.append(f"{cat} argument (+{pts})"
-                           + (" — Mama don hear am before" if used else ""))
+                           + (" — already raised" if used else ""))
     return score, reasons, cats
 
 
-def _round50k(n):
-    return int(round(n / 50_000.0) * 50_000)
+def _round500(n):
+    return int(round(n / 500.0) * 500)
 
 
 def _lp_result(state, ok, reply, previous, drop, score, reasons, text=""):
@@ -1212,11 +1237,12 @@ def _close_last_price_deal(state, previous, text):
     state["status"] = "deal"
     state["agreed_price"] = state["current_price"]
     saved = state["asking_price"] - state["agreed_price"]
-    reply = (f"Deal! Agreed price na {_naira(state['agreed_price'])} for "
+    reply = (f"Deal. Agreed price is {_usd(state['agreed_price'])} for "
              f"{state['plot_id']}"
-             + (f", you save {_naira(saved)} from asking" if saved else "")
-             + ". I don lock am. But no pay yet o — agreed price no be "
-               "clean papers. Check the stamp beside this price first.")
+             + (f", saving you {_usd(saved)} from asking" if saved else "")
+             + ". That price is locked. But do not pay yet: an agreed "
+               "price is not clean papers. Check the stamp beside "
+               "this price first.")
     state["reply"] = reply
     state["history"].append({"round": state["round"], "said": text,
                               "reply": reply,
@@ -1231,14 +1257,14 @@ def haggle_last_price(state, text):
     result; the floor never appears in it."""
     text = str(text or "").strip()[:MAX_HAGGLE_TEXT]
     if not text:
-        return {"ok": False, "error": "Say something to Mama first.",
+        return {"ok": False, "error": "Say something first.",
                 "status": state["status"],
                 "last_price": last_price_view(state)}
     if state["status"] != "haggling":
         return {"ok": False,
                 "error": ("This haggle is finished. The agreed price is "
                           "locked." if state["status"] == "deal" else
-                          "Mama has closed this haggle. Start again."),
+                          "The seller has closed this haggle. Start again."),
                 "status": state["status"],
                 "agreed_price": state["agreed_price"],
                 "last_price": last_price_view(state)}
@@ -1263,7 +1289,7 @@ def haggle_last_price(state, text):
     if rude:
         patience_delta -= 30
         score = 0
-        reasons = ["rude talk — Mama no like am"]
+        reasons = ["rude talk — no drop"]
     if walk:
         patience_delta -= 18
         score += 15
@@ -1273,29 +1299,29 @@ def haggle_last_price(state, text):
     if rude or score < 8 or margin <= 0:
         drop = 0
     elif score >= 35:
-        drop = _round50k(margin * 0.55)
+        drop = _round500(margin * 0.55)
     elif score >= 25:
-        drop = _round50k(margin * 0.40)
+        drop = _round500(margin * 0.40)
     elif score >= 15:
-        drop = _round50k(margin * 0.25)
+        drop = _round500(margin * 0.25)
     else:
-        drop = _round50k(margin * 0.12)
+        drop = _round500(margin * 0.12)
 
     if offer is not None and not rude:
         if offer < _LAST_PRICE_FLOOR * 0.7:
             patience_delta -= 15
             drop = 0
-            reasons.append(f"offer of {_naira(offer)} is an insult — no drop")
+            reasons.append(f"offer of {_usd(offer)} is an insult — no drop")
         elif offer < state["current_price"]:
             target = max(_LAST_PRICE_FLOOR, offer)
-            meet = _round50k((state["current_price"] - target) * 0.7)
+            meet = _round500((state["current_price"] - target) * 0.7)
             drop = max(drop, meet)
-            reasons.append(f"you named {_naira(offer)} — Mama meets "
+            reasons.append(f"you named {_usd(offer)} — she meets "
                            f"you part-way")
 
-    # A real drop that lands within ₦250k of the floor snaps to it:
-    # that is Mama's last price, not another round of small change.
-    if drop > 0 and 0 < margin - drop <= 250_000:
+    # A real drop that lands within $2,500 of the floor snaps to it:
+    # that is Ms. Last Price's last price, not another round of small change.
+    if drop > 0 and 0 < margin - drop <= 2_500:
         drop = margin
     state["current_price"] = _guard_last_price(
         state["current_price"], state["current_price"] - drop)
@@ -1308,30 +1334,31 @@ def haggle_last_price(state, text):
 
     if state["patience"] <= 0:
         state["status"] = "closed"
-        reply = ("Ah ah! You don waste my time finish. This haggle don "
-                 "close, no agreed price. Start again with better talk "
-                 "— and still check the papers before any payment.")
+        reply = ("That is enough. This haggle is closed, with no "
+                 "agreed price. Start again and make a fair case, "
+                 "and still check the papers before any payment.")
     elif rude:
-        reply = (f"Mind your mouth! Price still be "
-                 f"{_naira(state['current_price'])}. Talk well, I fit listen.")
+        reply = (f"Please keep it civil. The price is still "
+                 f"{_usd(state['current_price'])}. Make a fair case "
+                 f"and I will listen.")
     elif actual_drop == 0 and score >= 8 and \
             state["current_price"] <= _LAST_PRICE_FLOOR:
-        reply = ("Your talk sweet, but I no fit go lower than the price "
-                 "wey dey show. Press DEAL if you wan lock am — then "
-                 "check the papers stamp before you pay.")
+        reply = ("That is a fair case, but I cannot go lower than "
+                 "the price shown. Press DEAL to lock it, then check "
+                 "the papers stamp before you pay.")
     elif actual_drop > 0:
         acks = [ack for cat, _, _, ack in _LAST_PRICE_ARGUMENTS
                 if cat in cats]
-        lead = "Ah, " + ", ".join(acks[:2]) + "! " if acks else \
-            "Hmm, you talk well. "
-        reply = (f"{lead}Because of you, I don drop am from "
-                 f"{_naira(previous)} to {_naira(state['current_price'])}. "
-                 f"You go press DEAL lock am, abi you still wan haggle?")
+        lead = "Fair point: " + "; ".join(acks[:2]) + ". " if acks \
+            else "That is a fair case. "
+        reply = (f"{lead}I will drop the price from "
+                 f"{_usd(previous)} to {_usd(state['current_price'])}. "
+                 f"Press DEAL to lock it, or keep haggling.")
     else:
-        reply = (f"That talk no move me at all. Na "
-                 f"{_naira(state['current_price'])} still. Tell me why I "
-                 f"go drop am — papers get risk? Other plot cheaper? "
-                 f"Your cash ready?")
+        reply = (f"That does not move me. The price is still "
+                 f"{_usd(state['current_price'])}. Tell me why it "
+                 f"should drop: is there a papers risk, a cheaper "
+                 f"lot nearby, or are your funds ready?")
 
     state["reply"] = reply
     state["history"].append({"round": state["round"], "said": text,
@@ -1354,7 +1381,7 @@ def accept_last_price_deal(state):
         return result
     if state["status"] != "haggling":
         return {"ok": False,
-                "error": "Mama has closed this haggle. Start again "
+                "error": "The seller has closed this haggle. Start again "
                          "before pressing DEAL.",
                 "status": state["status"],
                 "agreed_price": state["agreed_price"],
@@ -1480,75 +1507,75 @@ class BoxClient:
 # Seeded demo, clearly labelled, all fictional: one plot already checked
 # and sitting in the archive, then a new seller whose "different" plot
 # draws 60% on top of it, with a deed seller who is not the title holder
-# and no family consent for family land.
+# and no co-owner consent for co-owned land.
 SEED_PAPERS = [
-    ("ajah-block-c-plot-7-survey.txt",
-     "Document: Registered Survey Plan\n"
-     "Plot: AJAH-C7\n"
-     "Location: Ajah, Block C Plot 7, Lagos\n"
-     "Surveyor: T. Adeyemi\n"
-     "Surveyor Reg: SURCON 1184\n"
-     "Coordinates: (0,0) (30,0) (30,20) (0,20)\n"
-     "Area: 600 sqm\n"
+    ("austin-block-c-lot-7-survey.txt",
+     "Document: Land Survey\n"
+     "Lot: AUSTIN-C7\n"
+     "Location: Zilker, Block C Lot 7, Austin, Texas\n"
+     "Surveyor: J. Alvarez\n"
+     "Surveyor License: TX-1184\n"
+     "Coordinates: (0,0) (100,0) (100,65) (0,65)\n"
+     "Area: 6,500 sq ft\n"
      "Date: 2025-03-11\n"),
-    ("ajah-block-c-plot-7-cofo.txt",
-     "Document: Certificate of Occupancy\n"
-     "Plot: AJAH-C7\n"
-     "Location: Ajah, Block C Plot 7, Lagos\n"
-     "Title Holder: Bello Family\n"
-     "Title No: LAG/CofO/2019/4417\n"
-     "Land Type: family\n"
-     "Family: Bello\n"
+    ("austin-block-c-lot-7-title-policy.txt",
+     "Document: Title Policy\n"
+     "Lot: AUSTIN-C7\n"
+     "Location: Zilker, Block C Lot 7, Austin, Texas\n"
+     "Title Holder: Miller Family\n"
+     "Title No: TRAVIS-2019-4417\n"
+     "Ownership: co-owned\n"
+     "Co-owners: Miller\n"
      "Date: 2019-06-02\n"),
-    ("ajah-block-c-plot-7-deed.txt",
-     "Document: Deed of Assignment\n"
-     "Plot: AJAH-C7\n"
-     "Seller: Bello Family\n"
-     "Buyer: Chiamaka Obi\n"
-     "Price: NGN 45,000,000\n"
+    ("austin-block-c-lot-7-deed.txt",
+     "Document: Warranty Deed\n"
+     "Lot: AUSTIN-C7\n"
+     "Seller: Miller Family\n"
+     "Buyer: Sarah Chen\n"
+     "Price: $450,000\n"
      "Date: 2025-04-01\n"),
-    ("ajah-block-c-plot-7-family-consent.txt",
-     "Document: Family Consent\n"
-     "Plot: AJAH-C7\n"
-     "Family: Bello\n"
-     "Signatories: Alhaji S. Bello; Mrs R. Bello; Mr K. Bello\n"
+    ("austin-block-c-lot-7-co-owner-consent.txt",
+     "Document: Co-Owner Consent\n"
+     "Lot: AUSTIN-C7\n"
+     "Co-owners: Miller\n"
+     "Signatories: Mr S. Miller; Mrs R. Miller; Mr K. Miller\n"
      "Date: 2025-03-28\n"),
-    ("ajah-block-c-plot-7-seller-id.txt",
+    ("austin-block-c-lot-7-seller-id.txt",
      "Document: Seller ID\n"
-     "Plot: AJAH-C7\n"
-     "Seller: Bello Family\n"
+     "Lot: AUSTIN-C7\n"
+     "Seller: Miller Family\n"
      "Date: 2025-03-28\n"),
-    ("ajah-block-c-plot-7-receipt.txt",
+    ("austin-block-c-lot-7-receipt.txt",
      "Document: Purchase Receipt\n"
-     "Plot: AJAH-C7\n"
-     "Seller: Bello Family\n"
-     "Buyer: Chiamaka Obi\n"
-     "Amount: NGN 45,000,000\n"
+     "Lot: AUSTIN-C7\n"
+     "Seller: Miller Family\n"
+     "Buyer: Sarah Chen\n"
+     "Amount: $450,000\n"
      "Date: 2025-04-01\n"),
     # The new seller. Different plot name, mostly the same ground.
-    ("sangotedo-plot-12-survey.txt",
-     "Document: Registered Survey Plan\n"
-     "Plot: SANGOTEDO-12\n"
-     "Location: Sangotedo, Plot 12, Lagos\n"
-     "Surveyor: P. Okonkwo\n"
-     "Coordinates: (12,0) (42,0) (42,20) (12,20)\n"
-     "Area: 600 sqm\n"
+    ("austin-lot-12-survey.txt",
+     "Document: Land Survey\n"
+     "Lot: AUSTIN-12\n"
+     "Location: Mueller, Lot 12, Austin, Texas\n"
+     "Surveyor: R. Nguyen\n"
+     "Coordinates: (40,0) (140,0) (140,65) (40,65)\n"
+     "Area: 6,500 sq ft\n"
      "Date: 2026-12-18\n"),
-    ("sangotedo-plot-12-cofo.txt",
-     "Document: Certificate of Occupancy\n"
-     "Plot: SANGOTEDO-12\n"
-     "Location: Sangotedo, Plot 12, Lagos\n"
-     "Title Holder: Bello Family\n"
-     "Title No: LAG/CofO/2021/9020\n"
-     "Land Type: family\n"
-     "Family: Bello\n"
+    ("austin-lot-12-title-policy.txt",
+     "Document: Title Policy\n"
+     "Lot: AUSTIN-12\n"
+     "Location: Mueller, Lot 12, Austin, Texas\n"
+     "Title Holder: Miller Family\n"
+     "Title No: TRAVIS-2021-9020\n"
+     "Ownership: co-owned\n"
+     "Co-owners: Miller\n"
      "Date: 2021-09-14\n"),
-    ("sangotedo-plot-12-deed.txt",
-     "Document: Deed of Assignment\n"
-     "Plot: SANGOTEDO-12\n"
-     "Seller: Musa Danjuma\n"
+    ("austin-lot-12-deed.txt",
+     "Document: Warranty Deed\n"
+     "Lot: AUSTIN-12\n"
+     "Seller: Daniel Brooks\n"
      "Buyer: To Be Completed\n"
-     "Price: NGN 38,000,000\n"
+     "Price: $380,000\n"
      "Date: 2026-12-20\n"),
 ]
 
@@ -1598,9 +1625,9 @@ class Store:
             paper["signatories"] = [str(x) for x in
                                     paper["signatories"]][:20]
             for key in ("location", "seller", "buyer", "title_holder",
-                        "title_no", "title_kind", "family_name",
-                        "surveyor", "surveyor_reg", "claimed_area_sqm",
-                        "price_ngn", "doc_date", "source_name",
+                        "title_no", "title_kind", "co_owner_name",
+                        "surveyor", "surveyor_license", "claimed_area_sqft",
+                        "price_usd", "doc_date", "source_name",
                         "source_sha256", "source_origin", "box_file_id",
                         "added_at", "id"):
                 if paper.get(key) is not None and \
@@ -1765,14 +1792,14 @@ class Store:
             verdict["asking_price"] = view["asking_price"]
             if view["agreed_price"]:
                 verdict["price_vs_papers"] = (
-                    f"Agreed price {_naira(view['agreed_price'])} locked "
-                    f"with Mama Last Price (asking "
-                    f"{_naira(view['asking_price'])}), but the papers "
+                    f"Agreed price {_usd(view['agreed_price'])} locked "
+                    f"with Ms. Last Price (asking "
+                    f"{_usd(view['asking_price'])}), but the papers "
                     f"stamp {verdict['stamp']}. A good price does not "
                     f"fix bad papers — do not pay on price alone.")
             else:
                 verdict["price_vs_papers"] = (
-                    f"Asking {_naira(view['asking_price'])}; no agreed "
+                    f"Asking {_usd(view['asking_price'])}; no agreed "
                     f"Last Price locked yet. Whatever price you agree, "
                     f"the papers stamp {verdict['stamp']} decides "
                     f"whether money moves.")
@@ -1805,7 +1832,7 @@ class Store:
 
         The archive is never mutated. A judge can move the survey
         coordinates onto (or clear of) an archive plot, change the deed
-        seller, delete a paper, or add a family consent, and watch the
+        seller, delete a paper, or add a co-owner consent, and watch the
         stamp flip live. Returns before/after verdicts.
         """
         plot_id = normalize_plot_id(plot_id, fallback="")
@@ -1827,7 +1854,7 @@ class Store:
                            if p["doc_type"] == "survey_plan"
                            and p["coordinates"]), None)
             if survey is None:
-                raise ValueError("this plot has no survey coordinates "
+                raise ValueError("this lot has no survey coordinates "
                                  "to move")
             if action == "move_clear":
                 coords = [[x + 1000, y + 1000]
@@ -1838,7 +1865,7 @@ class Store:
                           and p["doc_type"] == "survey_plan"
                           and p["coordinates"]]
                 if not others:
-                    raise ValueError("no other archive plot to move onto")
+                    raise ValueError("no other archive lot to move onto")
                 target = _sorted_papers(others)[0]["coordinates"]
                 dx = min(c[0] for c in target) - \
                     min(c[0] for c in survey["coordinates"])
@@ -1859,7 +1886,7 @@ class Store:
             survey = next((p for p in mine
                            if p["doc_type"] == "survey_plan"), None)
             if survey is None:
-                raise ValueError("this plot has no survey plan to tamper")
+                raise ValueError("this lot has no survey to tamper")
             survey["coordinates"] = [[float(x), float(y)]
                                      for x, y in coords]
             applied.append("survey coordinates replaced with "
@@ -1872,9 +1899,9 @@ class Store:
         seller = (seller or "").strip()[:200]
         if seller:
             deed = next((p for p in mine
-                         if p["doc_type"] == "deed_of_assignment"), None)
+                         if p["doc_type"] == "deed"), None)
             if deed is None:
-                raise ValueError("this plot has no deed to tamper")
+                raise ValueError("this lot has no deed to tamper")
             applied.append(f"deed seller changed from "
                            f"{deed.get('seller') or 'unnamed'} to {seller}")
             deed["seller"] = seller
@@ -1887,19 +1914,19 @@ class Store:
                     if not (p["plot_id"] == plot_id
                             and p["doc_type"] == remove)]
             if len(kept) == len(tampered):
-                raise ValueError(f"this plot has no {remove} paper")
+                raise ValueError(f"this lot has no {remove} paper")
             tampered = kept
             applied.append(f"{remove.replace('_', ' ')} paper deleted")
 
-        if changes.get("add_family_consent") is True:
+        if changes.get("add_co_owner_consent") is True:
             template = {k: None for k in (
                 "location", "seller", "buyer", "title_holder", "title_no",
-                "title_kind", "family_name", "surveyor", "surveyor_reg",
-                "claimed_area_sqm", "price_ngn", "doc_date")}
+                "title_kind", "co_owner_name", "surveyor", "surveyor_license",
+                "claimed_area_sqft", "price_usd", "doc_date")}
             template.update({
-                "id": "pap-tamper-consent", "doc_type": "family_consent",
+                "id": "pap-tamper-consent", "doc_type": "co_owner_consent",
                 "plot_id": plot_id,
-                "family_name": before["plot"].get("family_name"),
+                "co_owner_name": before["plot"].get("co_owner_name"),
                 "signatories": ["Tamper Signatory One",
                                 "Tamper Signatory Two"],
                 "coordinates": [], "source_name": "tamper-consent.txt",
@@ -1908,12 +1935,12 @@ class Store:
                 "source_size": 0, "source_origin": "tamper-demo",
                 "box_file_id": None, "added_at": now_iso()})
             tampered.append(template)
-            applied.append("family consent paper added (2 signatories)")
+            applied.append("co-owner consent paper added (2 signatories)")
 
         if not applied:
             raise ValueError("nothing to tamper: send coordinates, "
                              "action, seller, remove_doc_type or "
-                             "add_family_consent")
+                             "add_co_owner_consent")
         after = check_plot(plot_id, tampered, tampered,
                            mode=self.config.mode)
         return {
@@ -1991,8 +2018,8 @@ def render_report_html(report):
         for p in v["papers"])
     seeded = (f"<p class='note'>{_esc(archive_label(report['mode']))} "
               f"{_esc(REGISTRY_DISCLAIMER)}</p>")
-    price = (f"₦{Decimal(plot['price_ngn']):,.0f}"
-             if plot.get("price_ngn") else "not on papers")
+    price = (f"${Decimal(plot['price_usd']):,.0f}"
+             if plot.get("price_usd") else "not on papers")
     agreed = report.get("agreed_price", v.get("agreed_price"))
     price_vs_papers = report.get("price_vs_papers") or \
         v.get("price_vs_papers")
@@ -2000,7 +2027,7 @@ def render_report_html(report):
     if agreed:
         agreed_block = (
             f"<p><strong>Price vs papers:</strong> agreed price "
-            f"{_esc(_naira(agreed))} locked with Mama Last Price — "
+            f"{_esc(_usd(agreed))} locked with Ms. Last Price — "
             f"shown beside the stamp because an agreed price never "
             f"overrides it. {_esc(price_vs_papers or '')}</p>")
     elif price_vs_papers:
@@ -2010,11 +2037,11 @@ def render_report_html(report):
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}</title>
-<meta name="description" content="Stamped land-papers verdict for {_esc(plot['plot_id'])}: {_esc(v['stamp'])}. Not registry-verified.">
+<meta name="description" content="Stamped land-papers verdict for {_esc(plot['plot_id'])}: {_esc(v['stamp'])}. Not verified against county records.">
 <meta name="theme-color" content="#14532d">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}">
-<meta property="og:description" content="Price vs papers, side by side. Nothing here is registry-verified.">
+<meta property="og:description" content="Price vs papers, side by side. Nothing here is verified against county records.">
 <meta property="og:image" content="/og.png">
 <style>
  body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
@@ -2038,7 +2065,7 @@ def render_report_html(report):
 <h1>{_esc(plot['plot_id'])}{(' — ' + _esc(plot['location'])) if plot.get('location') else ''}</h1>
 <p>Verdict {_esc(report['report_id'])} · {_esc(report['created_at'])} ·
 seller {_esc(plot.get('seller') or 'not named')} · price {_esc(price)} ·
-drawn size {_esc(plot.get('computed_area_sqm') or '—')} sqm</p>
+drawn size {_esc(plot.get('computed_area_sqft') or '—')} sq ft</p>
 {seeded}
 <div class="stamp {stamp_class}">{_esc(v['stamp'])}</div>
 {agreed_block}
@@ -2055,10 +2082,10 @@ drawn size {_esc(plot.get('computed_area_sqm') or '—')} sqm</p>
 <tbody>{papers}</tbody></table>
 <h2>What this cannot do</h2>
 <p>No Pay Yet compares the seller's papers against each other and against
-every plot file in your Box archive. It cannot search the state Lands
-Registry, chart beacons on the ground, or prove a stamp is genuine.
-Whatever the stamp says, finish with a registry search, your own
-registered surveyor, and a lawyer — before payment, not after.</p>
+every lot file in your Box archive. It cannot search county records,
+verify boundary markers on the ground, or prove a stamp is genuine.
+Whatever the stamp says, finish with a county records search, your own
+licensed surveyor, and a title professional, before payment.</p>
 <p class="hash">Report SHA-256: {_esc(report['report_sha256'])}</p>
 </body></html>"""
 
@@ -2131,15 +2158,15 @@ def og_png():
 
 PAGES = {
     "/": ("map", "No Pay Yet — check the land papers before you pay",
-          "Haggle the price, then draw the plot from its survey "
+          "Haggle the price, then draw the lot from its survey "
           "coordinates and stamp DO NOT PAY if it overlaps your "
           "archive, the names do not chain, or a paper is missing."),
     "/papers": ("papers", "Papers — No Pay Yet",
-                "Paper by paper: survey, deed, title, family consent, "
+                "Paper by paper: survey, deed, title, co-owner consent, "
                 "seller ID and receipt. Add a seller paper and check "
                 "it against the archive."),
-    "/haggle": ("haggle", "Haggle with Mama Last Price — No Pay Yet",
-                "Argue the asking price down with Mama Last Price and "
+    "/haggle": ("haggle", "Haggle with Ms. Last Price — No Pay Yet",
+                "Argue the asking price down with Ms. Last Price and "
                 "lock an agreed price with DEAL. A good price never "
                 "overrides bad papers."),
     "/verdict": ("verdict", "Verdict — No Pay Yet",
@@ -2149,7 +2176,7 @@ PAGES = {
     "/evidence": ("evidence", "Evidence — No Pay Yet",
                   "How the deterministic gate works, every rule, the "
                   "archive label, fingerprints and what this cannot "
-                  "do. Nothing here is registry-verified."),
+                  "do. Nothing here is verified against county records."),
 }
 NAV_ITEMS = [
     ("/", "map", "Map",
@@ -2342,12 +2369,12 @@ def _plot_picker(search=False):
             'aria-hidden="true"><circle cx="11" cy="11" r="7"/>'
             '<path d="m20 20-3.8-3.8"/></svg>'
             '<input id="plot-search" type="text" '
-            'placeholder="Search plot, place, seller or stamp" '
+            'placeholder="Search lot, place, seller or stamp" '
             'autocomplete="off"></div>')
     return ('<div class="searchbar"><label for="plot">'
-            'Which plot are you checking?</label>' + search_html +
+            'Which lot are you checking?</label>' + search_html +
             '<label for="plot" class="small" style="margin-top:12px">'
-            'Plot to check</label><select id="plot"></select></div>')
+            'Lot to check</label><select id="plot"></select></div>')
 
 
 def _actions():
@@ -2363,32 +2390,32 @@ def _actions():
 HOME_BODY = (
     '<div class="hero" id="map-section">' + _plot_picker(search=True) +
     '<div class="map-wrap"><svg id="map" viewBox="0 0 100 62" role="img" '
-    'aria-label="Plot map drawn from survey beacon coordinates"></svg>'
+    'aria-label="Lot map drawn from survey boundary coordinates"></svg>'
     '</div></div>'
     '<div class="verdict-card" id="verdict-card">'
-    '<p id="overlap-headline">Drawing every plot from its survey '
+    '<p id="overlap-headline">Drawing every lot from its survey '
     'coordinates…</p><div id="verdict"></div>' + _actions() + '</div>'
-    '<p class="map-caption">Every plot in the archive, drawn to scale '
-    'from its beacon coordinates. Red ground is where two plots claim '
-    'the same land. The archive is your earlier plot files, never the '
-    'Lands Registry.</p>'
+    '<p class="map-caption">Every lot in the archive, drawn to scale '
+    'from its boundary coordinates. Red ground is where two lots claim '
+    'the same land. The archive is your earlier lot files, never the '
+    'county records.</p>'
     '<section><h2>Before money moves</h2>'
     '<div class="link-cards">'
     '<a class="link-card" data-plot-link href="/haggle"><strong>'
-    '1. Haggle the price</strong><span>Argue with Mama Last Price, '
+    '1. Haggle the price</strong><span>Argue with Ms. Last Price, '
     'press DEAL to lock the agreed price.</span></a>'
     '<a class="link-card" data-plot-link href="/papers"><strong>'
-    '2. Check the papers</strong><span>Survey, deed, title, family '
-    'consent, seller ID, receipt — and what is missing.</span></a>'
+    '2. Check the papers</strong><span>Survey, deed, title, co-owner '
+    'consent, seller ID, receipt, and what is missing.</span></a>'
     '<a class="link-card" data-plot-link href="/verdict"><strong>'
     '3. Read the stamp</strong><span>DO NOT PAY, CHECK FIRST or '
     'PAPERS IN ORDER, with reasons and the next step.</span></a>'
     '</div></section>'
     '<section><h2>What the stamp cannot do</h2>'
     '<p>It compares papers against each other and your archive. It '
-    'cannot search the Lands Registry or chart beacons on the ground. '
-    'Whatever the stamp says: registry search, your own surveyor, a '
-    'lawyer — before payment.</p>'
+    'cannot search county records or verify boundary markers on the ground. '
+    'Whatever the stamp says: county records search, your own surveyor, '
+    'and a title professional, before payment.</p>'
     '<p class="small">Judges: <a href="/evidence">evidence page</a> · '
     '<a href="/api/evidence">/api/evidence</a> JSON.</p></section>')
 
@@ -2399,29 +2426,30 @@ PAPERS_BODY = (
     'says DO NOT PAY.</p>' + _plot_picker() +
     '<div id="paper-checklist"></div>'
     '<h3>Add a seller\'s paper</h3>'
-    '<p class="small">Paste one paper (survey, deed, C of O, family '
-    'consent…), choose a .txt/.csv/.json file, or drop the file into '
+    '<p class="small">Paste one paper (survey, deed, title policy, '
+    'co-owner consent), choose a .txt/.csv/.json file, or drop it into '
     'the Box folder and sync from the map page. One paper per paste; '
     'a CSV/JSON bundle can carry the whole file.</p>'
     '<label for="paper-file">Paper file (optional)</label>'
     '<input id="paper-file" type="file" accept=".txt,.md,.csv,.json">'
     '<label for="fname">File name</label>'
-    '<input id="fname" type="text" value="new-plot-survey.txt" '
+    '<input id="fname" type="text" value="new-lot-survey.txt" '
     'maxlength="200">'
     '<label for="paper">Paper text</label>'
-    '<textarea id="paper" placeholder="Document: Registered Survey Plan'
-    '&#10;Plot: LEKKI-4&#10;Location: Lekki, Plot 4&#10;Coordinates: '
-    '(60,0) (90,0) (90,20) (60,20)&#10;Area: 600 sqm"></textarea>'
+    '<textarea id="paper" placeholder="Document: Land Survey'
+    '&#10;Lot: AUSTIN-4&#10;Location: Hyde Park, Lot 4, Austin, Texas'
+    '&#10;Coordinates: (200,0) (300,0) (300,65) (200,65)'
+    '&#10;Area: 6,500 sq ft"></textarea>'
     '<div class="row"><button id="add" type="button">Check this paper'
     '</button>'
     '<button id="sample-clean" type="button" class="secondary">'
-    'Load clean LEKKI-4 sample bundle</button></div>'
+    'Load clean AUSTIN-4 sample bundle</button></div>'
     '<p id="add-status" class="status" role="status" aria-live="polite">'
     '</p>'
     '<h3>Demo archive</h3>'
     '<p class="small">The seeded demo is fictional. Resetting clears '
     'papers you added, reports and the haggle, and restores the two '
-    'seeded plots. Live Box mode has no reset.</p>'
+    'seeded lots. Live Box mode has no reset.</p>'
     '<div class="row"><button type="button" class="secondary '
     'reset-demo">Reset seeded demo</button></div>'
     '<p class="status reset-status" role="status" aria-live="polite"></p>'
@@ -2429,50 +2457,48 @@ PAPERS_BODY = (
 
 HAGGLE_BODY = (
     '<section id="haggle-section">'
-    '<h2>Haggle the land price with Mama Last Price before paying</h2>'
+    '<h2>Haggle the land price with Ms. Last Price before paying</h2>'
     '<p class="small">Last Price market module, integrated: argue well '
     'and the price drops. Press <strong>DEAL</strong> to lock the '
     'agreed price — it is then shown beside the verdict and carried '
     'in the DO NOT PAY packet, because price vs papers is the whole '
-    'decision. Even a sweet price does not fix a DO NOT PAY stamp.</p>'
+    'decision. Even a low price does not fix a DO NOT PAY stamp.</p>'
     '<div class="haggle-card">'
     '<div class="haggle-prices">'
-    '<div class="hp"><div class="k">Asking price · SANGOTEDO-12</div>'
-    '<div class="v" id="haggle-asking">₦38,000,000</div></div>'
+    '<div class="hp"><div class="k">Asking price · AUSTIN-12</div>'
+    '<div class="v" id="haggle-asking">$380,000</div></div>'
     '<div class="hp"><div class="k" id="haggle-price-label">'
-    'Mama\'s price now</div>'
-    '<div class="v" id="haggle-price">₦38,000,000</div></div></div>'
+    'Her price now</div>'
+    '<div class="v" id="haggle-price">$380,000</div></div></div>'
     '<p class="small" id="haggle-status">Haggling — no agreed price '
     'locked yet.</p>'
-    '<div class="small">Mama\'s patience</div>'
-    '<div class="meter" role="progressbar" aria-label="Mama patience" '
+    '<div class="small">Ms. Last Price\'s patience</div>'
+    '<div class="meter" role="progressbar" aria-label="Seller patience" '
     'aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" '
     'id="patience-meter"><div class="meter-fill" id="patience-fill">'
     '</div></div>'
-    '<p id="haggle-reply" aria-live="polite">Welcome, my customer! '
-    'Na Mama Last Price be this. Talk to me — if your argument sweet, '
-    'price go drop.</p>'
-    '<label for="haggle-input">Your argument to Mama (typed demo '
+    '<p id="haggle-reply" aria-live="polite">Hello, I am Ms. Last '
+    'Price. Make your case and the price may drop.</p>'
+    '<label for="haggle-input">Your argument (typed demo '
     'fallback)</label>'
     '<input id="haggle-input" type="text" autocomplete="off" '
-    'maxlength="2000" placeholder="Mama abeg, the papers get overlap '
-    'risk and my cash is ready…">'
+    'maxlength="2000" placeholder="Hello, the papers show overlap '
+    'risk and my funds are ready">'
     '<div class="chips">'
-    '<button type="button" class="chip" data-chip="Mama abeg, the '
-    'papers get overlap risk and no family consent">Papers risk</button>'
-    '<button type="button" class="chip" data-chip="Mama, another plot '
-    'cheaper elsewhere, market price no reach this">Cheaper elsewhere'
+    '<button type="button" class="chip" data-chip="Hello, the papers '
+    'show overlap risk and there is no co-owner consent">Papers risk</button>'
+    '<button type="button" class="chip" data-chip="Hello, another lot '
+    'is cheaper elsewhere and the market price is lower">Cheaper elsewhere'
     '</button>'
-    '<button type="button" class="chip" data-chip="Mama, my cash is '
-    'ready, full payment today if price drop">Cash ready</button>'
-    '<button type="button" class="chip" data-chip="Mama, I offer 30 '
-    'million">Offer ₦30 million</button></div>'
+    '<button type="button" class="chip" data-chip="Hello, my funds are '
+    'ready for full payment today if the price drops">Cash ready</button>'
+    '<button type="button" class="chip" data-chip="Hello, I offer $300,000">Offer $300,000</button></div>'
     '<p class="small">Typed demo fallback: type your argument here. '
     'Voice haggling runs through the Deepgram connector when it is '
     'live; until then this typed box is the demo fallback, not voice.'
     '</p>'
     '<div class="row">'
-    '<button id="haggle-send" type="button">Talk to Mama</button>'
+    '<button id="haggle-send" type="button">Talk to her</button>'
     '<button id="haggle-deal" type="button">DEAL — lock agreed price'
     '</button>'
     '<button id="haggle-reset" type="button" class="secondary">'
@@ -2480,17 +2506,17 @@ HAGGLE_BODY = (
     '<p class="price-vs-papers" id="haggle-agreed" hidden></p>'
     '<div id="haggle-verdict"></div>'
     '<h3>Haggle so far</h3><ul class="history" id="haggle-history">'
-    '<li class="small">No rounds yet. Greet Mama and argue well.</li>'
+    '<li class="small">No rounds yet. Say hello and argue well.</li>'
     '</ul></div>'
     '<p class="small" style="margin-top:14px">Locked a price? '
     '<a data-plot-link href="/verdict">Read the papers stamp</a> '
-    'before paying anybody.</p></section>')
+    'before paying anyone.</p></section>')
 
 VERDICT_BODY = (
     '<section><h2>The stamp</h2>'
     '<p class="small">Deterministic gate, no model, no override: any '
     'fired rule stamps DO NOT PAY. PAPERS IN ORDER still means do the '
-    'registry search, your own surveyor and a lawyer.</p>'
+    'county records search, your own surveyor and a title professional.</p>'
     + _plot_picker() +
     '<div class="card" style="margin-top:14px">'
     '<p id="overlap-headline">Checking the archive…</p>'
@@ -2498,23 +2524,23 @@ VERDICT_BODY = (
     '<h3>Judge tamper test: change a paper, watch the stamp flip</h3>'
     '<p class="small">Tampering runs the same deterministic gate on a '
     'copy. The archive itself is never changed. Try it on a clean '
-    'plot: move its coordinates onto an archive plot, or put a '
+    'lot: move its coordinates onto an archive lot, or put a '
     'stranger\'s name on the deed, and PAPERS IN ORDER flips to '
-    'DO NOT PAY. On the seeded SANGOTEDO-12, use the last button to '
+    'DO NOT PAY. On the seeded AUSTIN-12, use the last button to '
     'fix all three faults at once.</p>'
     '<div class="tamper-row">'
     '<button id="tamper-onto" type="button" class="secondary">Tamper: '
-    'move coordinates onto archive plot</button>'
+    'move coordinates onto archive lot</button>'
     '<button id="tamper-seller" type="button" class="secondary">'
     'Tamper: deed seller becomes a stranger</button>'
     '<button id="tamper-consent" type="button" class="secondary">'
-    'Tamper: delete family consent</button>'
+    'Tamper: delete co-owner consent</button>'
     '<button id="tamper-fix" type="button" class="secondary">Tamper: '
     'move clear + fix seller + add consent</button></div>'
-    '<label for="tamper-coords">Or type your own beacon coordinates '
-    '(metres)</label>'
+    '<label for="tamper-coords">Or type your own boundary coordinates '
+    '(feet)</label>'
     '<input id="tamper-coords" type="text" '
-    'placeholder="(0,0) (30,0) (30,20) (0,20)">'
+    'placeholder="(0,0) (100,0) (100,65) (0,65)">'
     '<div class="row"><button id="tamper-custom" type="button" '
     'class="secondary">Tamper with these coordinates</button></div>'
     '<p id="tamper-result" aria-live="polite"></p></section>')
@@ -2592,9 +2618,9 @@ def render_page(path, host="", mode="seeded-demo"):
   <a class="brand" href="/" data-plot-link>{LOGO_SVG}<h1>No Pay Yet</h1></a>
   <span class="where">Land papers, checked</span>
  </div>
- <p class="pitch">Before you pay for land, haggle the price with Mama
+ <p class="pitch">Before you pay for land, haggle the price with Ms. Last Price
  Last Price, then drop the seller's papers into Box. Your agent draws
- the plot from the survey coordinates and stamps
+ the lot from the survey coordinates and stamps
  <strong>DO NOT PAY</strong> if it sits on ground already in your archive,
  the names don't chain, or a paper is missing. A good price never
  overrides bad papers.</p>
@@ -2603,9 +2629,9 @@ def render_page(path, host="", mode="seeded-demo"):
 </header>
 <main>{PAGE_BODIES[path]}</main>
 <footer>No Pay Yet compares papers against each other and your archive.
-It never searches the Lands Registry and nothing here is
-registry-verified. Registry search, your own surveyor, a lawyer —
-before payment.</footer>
+It never searches county records and nothing here is verified against
+them. County records search, your own surveyor, and a title
+professional, before payment.</footer>
 </div>
 <nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
 <script src="/assets/app.js?v=2" defer></script>
@@ -2646,7 +2672,7 @@ const $=id=>document.getElementById(id);
 let plots=[],currentReport=null,lastPrice=null,currentVerdict=null;
 const params=new URLSearchParams(location.search);
 let selectedPlot=params.get('plot')||sessionStorage.getItem('npy-plot')||'';
-function fmtNaira(n){return '₦'+Number(n||0).toLocaleString('en-NG')}
+function fmtUSD(n){return '$'+Number(n||0).toLocaleString('en-US')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function api(path,opts){const r=await fetch(path,opts);
  const d=await r.json().catch(()=>({}));
@@ -2660,14 +2686,14 @@ function syncPlotLinks(){
 function renderHaggle(lp){
  if(!lp)return;lastPrice=lp;
  if(!$('haggle-price'))return;
- $('haggle-asking').textContent=fmtNaira(lp.asking_price);
+ $('haggle-asking').textContent=fmtUSD(lp.asking_price);
  const locked=lp.status==='deal'&&lp.agreed_price;
- $('haggle-price-label').textContent=locked?'Agreed price (locked)':"Mama's price now";
- $('haggle-price').textContent=fmtNaira(locked?lp.agreed_price:lp.current_price);
+ $('haggle-price-label').textContent=locked?'Agreed price (locked)':"Her price now";
+ $('haggle-price').textContent=fmtUSD(locked?lp.agreed_price:lp.current_price);
  $('haggle-status').textContent=locked
-  ?`DEAL locked at ${fmtNaira(lp.agreed_price)} — saved ${fmtNaira(lp.saved_vs_asking)} from asking. Now check the papers stamp before paying.`
+  ?`DEAL locked at ${fmtUSD(lp.agreed_price)} — saved ${fmtUSD(lp.saved_vs_asking)} from asking. Now check the papers stamp before paying.`
   :lp.status==='closed'
-   ?'Mama has closed this haggle. Start again with better talk.'
+   ?'The seller has closed this haggle. Start again and make a fair case.'
    :`Haggling, round ${lp.round} — no agreed price locked yet. Argue well, then press DEAL.`;
  if(lp.reply)$('haggle-reply').textContent=lp.reply;
  const fill=$('patience-fill');
@@ -2676,12 +2702,12 @@ function renderHaggle(lp){
   $('patience-meter').setAttribute('aria-valuenow',lp.patience)}
  const agreed=$('haggle-agreed');
  if(agreed){if(locked){agreed.hidden=false;
-   agreed.innerHTML=`<strong>Price vs papers:</strong> agreed ${esc(fmtNaira(lp.agreed_price))} with Mama Last Price. The verdict still decides whether money moves — a good price does not fix bad papers.`}
+   agreed.innerHTML=`<strong>Price vs papers:</strong> agreed ${esc(fmtUSD(lp.agreed_price))} with Ms. Last Price. The verdict still decides whether money moves — a good price does not fix bad papers.`}
   else agreed.hidden=true}
  const hist=$('haggle-history');
  if(hist){hist.innerHTML=(lp.history&&lp.history.length)
-  ?lp.history.map(h=>`<li><span class="said">You:</span> ${esc(h.said)}<br><span class="said">Mama:</span> ${esc(h.reply)}<br><span class="small">Price after round ${esc(h.round)}: ${esc(fmtNaira(h.price))}</span></li>`).join('')
-  :'<li class="small">No rounds yet. Greet Mama and argue well.</li>'}
+  ?lp.history.map(h=>`<li><span class="said">You:</span> ${esc(h.said)}<br><span class="said">Ms. Last Price:</span> ${esc(h.reply)}<br><span class="small">Price after round ${esc(h.round)}: ${esc(fmtUSD(h.price))}</span></li>`).join('')
+  :'<li class="small">No rounds yet. Say hello and argue well.</li>'}
  $('haggle-send').disabled=lp.status!=='haggling';
  $('haggle-input').disabled=lp.status!=='haggling';
  $('haggle-deal').disabled=lp.status!=='haggling';
@@ -2732,13 +2758,13 @@ function drawMap(selected){
  map.innerHTML=svg;
 }
 const PAPER_ROWS=[
- ['survey_plan','Survey plan','Beacon coordinates that draw the plot'],
- ['deed_of_assignment','Deed of assignment','Who is selling, and to whom'],
- ['__title__','Title paper','C of O, Governor\u2019s Consent, gazette or allocation letter'],
- ['family_consent','Family consent','Needed when the land is family land'],
+ ['survey_plan','Land survey','Boundary coordinates that draw the lot'],
+ ['deed','Deed','Who is selling, and to whom'],
+ ['__title__','Title paper','Title policy, title commitment, county record or ownership certificate'],
+ ['co_owner_consent','Co-owner consent','Needed when the land is co-owned'],
  ['seller_id','Seller ID','Name on the ID must match the deed'],
  ['purchase_receipt','Purchase receipt','Issued when money moves, not before']];
-const TITLE_TYPES=['c_of_o','governor_consent','gazette','allocation_letter'];
+const TITLE_TYPES=['title_policy','title_commitment','county_record','ownership_certificate'];
 function paperChecklist(v){
  const el=$('paper-checklist');if(!el)return;
  const byType={};
@@ -2758,41 +2784,41 @@ function paperChecklist(v){
 async function showVerdict(){
  const sel=$('plot');
  const id=(sel&&sel.value)||selectedPlot;
- if(!id){if($('overlap-headline'))$('overlap-headline').textContent='No plot in the archive yet. Add a seller paper first.';return}
+ if(!id){if($('overlap-headline'))$('overlap-headline').textContent='No lot in the archive yet. Add a seller paper first.';return}
  selectedPlot=id;sessionStorage.setItem('npy-plot',id);syncPlotLinks();
  const v=await api('/api/plot/'+encodeURIComponent(id));
  currentVerdict=v;
  const p=plots.find(z=>z.plot_id===id);if(p)p._overlaps=v.overlaps;
  drawMap(id);
  if($('overlap-headline'))$('overlap-headline').innerHTML=v.overlaps.length
-  ?v.overlaps.map(o=>`<strong style="color:#9b1c1c">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqm)} sqm) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
-  :`<strong>No overlap:</strong> ${esc(id)} does not sit on any plot already in the archive.`;
+  ?v.overlaps.map(o=>`<strong style="color:#9b1c1c">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
+  :`<strong>No overlap:</strong> ${esc(id)} does not sit on any lot already in the archive.`;
  const cls=v.stamp==='DO NOT PAY'?'bad':v.stamp==='CHECK FIRST'?'warn':'ok';
- const price=v.plot.price_ngn?'₦'+Number(v.plot.price_ngn).toLocaleString('en-NG'):'Not on papers';
+ const price=v.plot.price_usd?'$'+Number(v.plot.price_usd).toLocaleString('en-US'):'Not on papers';
  if(v.last_price)renderHaggle(v.last_price);
  const hv=$('haggle-verdict');
  if(hv)hv.innerHTML=`<p class="price-vs-papers"><strong>Papers stamp for ${esc(id)}:</strong> <span class="${cls}"><strong>${esc(v.stamp)}</strong></span>${v.hard_flags.length?' — '+esc(v.hard_flags[0]):''} <a data-plot-link href="/verdict?plot=${encodeURIComponent(id)}">Full verdict</a></p>`;
  paperChecklist(v);
  const consentBtn=$('tamper-consent');
- if(consentBtn)consentBtn.disabled=!v.papers.some(p=>p.doc_type==='family_consent');
+ if(consentBtn)consentBtn.disabled=!v.papers.some(p=>p.doc_type==='co_owner_consent');
  const ontoBtn=$('tamper-onto');
  if(ontoBtn)ontoBtn.disabled=plots.length<2||!v.plot.coordinates.length;
  const box=$('verdict');if(!box)return;
  const full=box.dataset.full==='1';
  const agreedRow=v.agreed_price
-  ?`<div class="detail-row"><span class="k">Agreed price (Last Price)</span><span class="v">${esc(fmtNaira(v.agreed_price))}</span></div>`:'';
+  ?`<div class="detail-row"><span class="k">Agreed price (Last Price)</span><span class="v">${esc(fmtUSD(v.agreed_price))}</span></div>`:'';
  const priceVsPapers=v.price_vs_papers
   ?`<p class="price-vs-papers"><strong>Price vs papers:</strong> ${esc(v.price_vs_papers)}</p>`:'';
  box.innerHTML=
   `<div class="stamp ${cls}">${esc(v.stamp)}</div>`+
   priceVsPapers+
   `<div class="detail-rows">`+
-  `<div class="detail-row"><span class="k">Plot</span><span class="v">${esc(id)}</span></div>`+
+  `<div class="detail-row"><span class="k">Lot</span><span class="v">${esc(id)}</span></div>`+
   `<div class="detail-row"><span class="k">Location</span><span class="v">${esc(v.plot.location||'Not on papers')}</span></div>`+
   `<div class="detail-row"><span class="k">Seller</span><span class="v">${esc(v.plot.seller||'Not named')}</span></div>`+
   `<div class="detail-row"><span class="k">Asking price</span><span class="v">${esc(price)}</span></div>`+
   agreedRow+
-  `<div class="detail-row"><span class="k">Drawn size</span><span class="v">${esc(v.plot.computed_area_sqm??'—')} sqm</span></div>`+
+  `<div class="detail-row"><span class="k">Drawn size</span><span class="v">${esc(v.plot.computed_area_sqft??'—')} sq ft</span></div>`+
   `<div class="detail-row"><span class="k">Papers checked</span><span class="v">${v.papers.length}</span></div>`+
   `</div>`+
   (v.hard_flags.length?'<ul class="flags">'+(full?v.hard_flags:v.hard_flags.slice(0,3)).map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
@@ -2809,7 +2835,7 @@ function renderPlotOptions(filter){
  const prev=sel.value||selectedPlot;
  sel.innerHTML=shown.length
   ?shown.map(p=>`<option value="${esc(p.plot_id)}">${esc(p.plot_id)} — ${esc(p.stamp)}</option>`).join('')
-  :'<option value="">No plot matches that search</option>';
+  :'<option value="">No lot matches that search</option>';
  if(shown.some(p=>p.plot_id===prev))sel.value=prev;
  return shown;
 }
@@ -2844,20 +2870,20 @@ async function loadEvidence(ev){
  $('evidence-body').innerHTML=
   `<div class="card"><p><strong>Mode:</strong> ${esc(ev.mode)}<br>`+
   `<strong>Archive:</strong> ${esc(ev.archive_label)}<br>`+
-  `<strong>Registry verified:</strong> ${ev.registry_verified?'yes':'no — never'}<br>`+
+  `<strong>Verified against county records:</strong> ${ev.registry_verified?'yes':'no, never'}<br>`+
   `<strong>Box connected:</strong> ${ev.box_connected?'yes, through the Sprites gateway':'no, seeded demo'}<br>`+
   `<strong>Authorization header sent by app:</strong> ${ev.authorization_header_sent_by_app?'yes':'no'}<br>`+
-  `<strong>Plots / papers:</strong> ${esc(ev.archive_plot_count)} / ${esc(ev.paper_count)}</p>`+
+  `<strong>Lots / papers:</strong> ${esc(ev.archive_plot_count)} / ${esc(ev.paper_count)}</p>`+
   `<p class="hash">Papers fingerprint: ${esc(ev.deterministic_gate.papers_fingerprint)}</p></div>`+
-  `<h3>Stamps in the archive</h3><table><thead><tr><th>Plot</th><th>Stamp</th></tr></thead><tbody>`+
+  `<h3>Stamps in the archive</h3><table><thead><tr><th>Lot</th><th>Stamp</th></tr></thead><tbody>`+
   stamps.map(([id,stamp])=>`<tr><td><a href="/verdict?plot=${encodeURIComponent(id)}">${esc(id)}</a></td><td><strong>${esc(stamp)}</strong></td></tr>`).join('')+
   `</tbody></table>`+
   `<h3>The deterministic gate</h3><p class="small">Deterministic: ${ev.deterministic_gate.deterministic?'yes':'no'} · Model used: ${ev.deterministic_gate.model_used?'yes':'no'} · Override available: ${ev.deterministic_gate.override_available?'yes':'no'}</p>`+
   `<table><thead><tr><th>Rule</th><th>Stamp</th><th>What fires it</th></tr></thead><tbody>`+
   ev.deterministic_gate.rules.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.stamp)}</td><td>${esc(r.rule)}</td></tr>`).join('')+
   `</tbody></table>`+
-  `<h3>Last Price module</h3><p>Asking ${esc(fmtNaira(ev.last_price.asking_price))} · now ${esc(fmtNaira(ev.last_price.current_price))}`+
-  (ev.last_price.agreed_price?` · agreed <strong>${esc(fmtNaira(ev.last_price.agreed_price))}</strong>`:' · no agreed price locked')+
+  `<h3>Last Price module</h3><p>Asking ${esc(fmtUSD(ev.last_price.asking_price))} · now ${esc(fmtUSD(ev.last_price.current_price))}`+
+  (ev.last_price.agreed_price?` · agreed <strong>${esc(fmtUSD(ev.last_price.agreed_price))}</strong>`:' · no agreed price locked')+
   `<br><span class="small">${esc(ev.last_price.input_mode)} — ${esc(ev.last_price.voice_note)}</span></p>`+
   `<h3>Judge tamper test</h3><p class="small">${esc(ev.judge_tamper)}. Try it on the <a href="/verdict">verdict page</a>.</p>`+
   `<p class="small">${esc(ev.registry_disclaimer)}</p>`;
@@ -2867,13 +2893,13 @@ function busy(btn,fn){return async(...args)=>{
  try{await fn(...args)}finally{
   btn.disabled=btn.id.startsWith('haggle-')&&lastPrice&&lastPrice.status!=='haggling'}}}
 const CLEAN_BUNDLE=[
-'doc_type,plot_id,location,seller,buyer,title_holder,title_no,title_kind,family_name,signatories,surveyor,surveyor_reg,coordinates,area_sqm,price_ngn,doc_date',
-'survey_plan,LEKKI-4,"Lekki, Plot 4",,,,,,,,A. Bello,SURCON 2041,"(60,0) (90,0) (90,20) (60,20)",600,,2026-11-02',
-'c_of_o,LEKKI-4,"Lekki, Plot 4",,,Ogunleye Family,LAG/CofO/2020/7712,family,Ogunleye,,,,,,2020-05-19',
-'deed_of_assignment,LEKKI-4,,Ogunleye Family,To Be Completed,,,,,,,,,,52000000,2026-12-01',
-'family_consent,LEKKI-4,,,,,,,Ogunleye,"Chief Ogunleye; Mrs Ogunleye; Mr Ogunleye",,,,,2026-11-28',
-'seller_id,LEKKI-4,,Ogunleye Family,,,,,,,,,,,2026-11-28',
-'purchase_receipt,LEKKI-4,,Ogunleye Family,To Be Completed,,,,,,,,,,52000000,2026-12-01'].join('\n');
+'doc_type,plot_id,location,seller,buyer,title_holder,title_no,title_kind,co_owner_name,signatories,surveyor,surveyor_license,coordinates,area_sqft,price_usd,doc_date',
+'survey_plan,AUSTIN-4,"Hyde Park, Lot 4, Austin, Texas",,,,,,,,K. Patel,TX-2041,"(200,0) (300,0) (300,65) (200,65)",6500,,2026-11-02',
+'title_policy,AUSTIN-4,"Hyde Park, Lot 4, Austin, Texas",,,Thompson Family,TRAVIS-2020-7712,co-owned,Thompson,,,,,,,2020-05-19',
+'deed,AUSTIN-4,,Thompson Family,To Be Completed,,,,,,,,,,520000,2026-12-01',
+'co_owner_consent,AUSTIN-4,,,,,,,Thompson,"Mr J. Thompson; Mrs L. Thompson; Mr M. Thompson",,,,,,2026-11-28',
+'seller_id,AUSTIN-4,,Thompson Family,,,,,,,,,,,,2026-11-28',
+'purchase_receipt,AUSTIN-4,,Thompson Family,To Be Completed,,,,,,,,,,520000,2026-12-01'].join('\n');
 function bind(){
  const sel=$('plot');
  if(sel)sel.onchange=()=>{currentReport=null;
@@ -2883,8 +2909,8 @@ function bind(){
  if(search)search.oninput=()=>{
   const shown=renderPlotOptions(search.value);
   if(shown.length)showVerdict().catch(e=>setStatus(e.message));
-  else{if($('overlap-headline'))$('overlap-headline').innerHTML='<strong>No plot matches that search.</strong> Clear it to see every plot.';
-   if($('verdict'))$('verdict').innerHTML='';setStatus('No plot matches that search.')}};
+  else{if($('overlap-headline'))$('overlap-headline').innerHTML='<strong>No lot matches that search.</strong> Clear it to see every lot.';
+   if($('verdict'))$('verdict').innerHTML='';setStatus('No lot matches that search.')}};
  if($('sync'))$('sync').onclick=busy($('sync'),async()=>{
   setStatus('Syncing from Box…');
   try{const d=await api('/api/sync/box',{method:'POST'});
@@ -2903,8 +2929,8 @@ function bind(){
    location.href='/verdict?plot='+encodeURIComponent(plotId||'');
   }catch(e){st.textContent=e.message}});
  if($('sample-clean'))$('sample-clean').onclick=()=>{
-  $('fname').value='clean-plot-bundle.csv';$('paper').value=CLEAN_BUNDLE;
-  $('add-status').textContent='Clean LEKKI-4 sample loaded. Press “Check this paper”.'};
+  $('fname').value='clean-lot-bundle.csv';$('paper').value=CLEAN_BUNDLE;
+  $('add-status').textContent='Clean AUSTIN-4 sample loaded. Press “Check this paper”.'};
  const file=$('paper-file');
  if(file)file.onchange=async()=>{
   const f=file.files[0];if(!f)return;
@@ -2945,17 +2971,17 @@ function bind(){
   }catch(e){$('tamper-result').textContent=e.message}}
  if($('tamper-onto'))$('tamper-onto').onclick=()=>tamper({action:'move_onto_archive'});
  if($('tamper-seller'))$('tamper-seller').onclick=()=>tamper({seller:'A Stranger With No Paper Trail'});
- if($('tamper-consent'))$('tamper-consent').onclick=()=>tamper({remove_doc_type:'family_consent'});
+ if($('tamper-consent'))$('tamper-consent').onclick=()=>tamper({remove_doc_type:'co_owner_consent'});
  if($('tamper-fix'))$('tamper-fix').onclick=async()=>{
   const v=currentVerdict||await api('/api/plot/'+encodeURIComponent($('plot').value));
   tamper({action:'move_clear',
-   seller:v.plot.title_holder||v.plot.seller||'Bello Family',
-   add_family_consent:true})};
+   seller:v.plot.title_holder||v.plot.seller||'Miller Family',
+   add_co_owner_consent:true})};
  if($('tamper-custom'))$('tamper-custom').onclick=()=>{
   const pts=[...$('tamper-coords').value.matchAll(/\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/g)]
    .map(m=>[parseFloat(m[1]),parseFloat(m[2])])
    .filter(([x,y])=>Number.isFinite(x)&&Number.isFinite(y));
-  if(pts.length<3){$('tamper-result').textContent='Type at least 3 beacons like (0,0) (30,0) (30,20) (0,20).';return}
+  if(pts.length<3){$('tamper-result').textContent='Type at least 3 corners like (0,0) (100,0) (100,65) (0,65).';return}
   tamper({coordinates:pts})};
  async function hagglePost(path,payload){
   const d=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -2966,7 +2992,7 @@ function bind(){
   return d}
  if($('haggle-send'))$('haggle-send').onclick=busy($('haggle-send'),async()=>{
   const text=$('haggle-input').value.trim();
-  if(!text){$('haggle-reply').textContent='Say something to Mama first.';return}
+  if(!text){$('haggle-reply').textContent='Say something first.';return}
   try{await hagglePost('/api/haggle',{text});$('haggle-input').value=''}
   catch(e){$('haggle-reply').textContent=e.message}});
  if($('haggle-input'))$('haggle-input').addEventListener('keydown',e=>{
@@ -3123,7 +3149,7 @@ def make_handler(store, box):
                     plot_id = urllib.parse.unquote(path[len("/api/plot/"):])
                     verdict = store.verdict(plot_id)
                     if verdict is None:
-                        return self._send(404, {"error": "unknown plot"})
+                        return self._send(404, {"error": "unknown lot"})
                     return self._send(200, verdict)
                 if path == "/api/evidence":
                     plots = store.plots()
@@ -3154,7 +3180,7 @@ def make_handler(store, box):
                         "judge_tamper": "POST /api/tamper {plot_id, "
                                         "action|coordinates|seller|"
                                         "remove_doc_type|"
-                                        "add_family_consent} re-runs "
+                                        "add_co_owner_consent} re-runs "
                                         "the gate on a copy; the "
                                         "archive is never mutated",
                         "box_connected": config.live,
@@ -3234,13 +3260,13 @@ def make_handler(store, box):
                         raise ValueError("text must be text")
                     if len(text) > MAX_HAGGLE_TEXT:
                         return self._send(400, {
-                            "error": "That argument is too long for "
-                                     "Mama. Keep it under 2000 "
+                            "error": "That argument is too long. "
+                                     "Keep it under 2000 "
                                      "characters.",
                             "last_price": store.last_price_view()})
                     if not text.strip():
                         return self._send(400, {
-                            "error": "Say something to Mama first.",
+                            "error": "Say something first.",
                             "last_price": store.last_price_view()})
                     result = store.haggle(text)
                     if not result.get("ok"):
@@ -3267,7 +3293,7 @@ def make_handler(store, box):
                     except ValueError as exc:
                         return self._send(400, {"error": str(exc)})
                     if result is None:
-                        return self._send(404, {"error": "unknown plot"})
+                        return self._send(404, {"error": "unknown lot"})
                     return self._send(200, result)
                 if path == "/api/sync/box":
                     self._json_body()
@@ -3325,7 +3351,7 @@ def make_handler(store, box):
                         raise ValueError("plot_id must be text")
                     report = store.build_report(body.get("plot_id") or "")
                     if report is None:
-                        return self._send(404, {"error": "unknown plot"})
+                        return self._send(404, {"error": "unknown lot"})
                     return self._send(200, report)
                 if path.startswith("/api/report/") and \
                         path.endswith("/upload-box"):

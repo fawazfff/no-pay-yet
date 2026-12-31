@@ -1,0 +1,8 @@
+Document: Land Survey
+Lot: AUSTIN-C7
+Location: Zilker, Block C Lot 7, Austin, Texas
+Surveyor: J. Alvarez
+Surveyor License: TX-1184
+Coordinates: (0,0) (100,0) (100,65) (0,65)
+Area: 6,500 sq ft
+Date: 2025-03-11

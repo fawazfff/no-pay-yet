@@ -1,0 +1,7 @@
+Document: Land Survey
+Lot: AUSTIN-12
+Location: Mueller, Lot 12, Austin, Texas
+Surveyor: R. Nguyen
+Coordinates: (40,0) (140,0) (140,65) (40,65)
+Area: 6,500 sq ft
+Date: 2026-12-18

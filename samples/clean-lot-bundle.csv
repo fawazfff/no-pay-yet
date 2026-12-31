@@ -1,0 +1,7 @@
+doc_type,plot_id,location,seller,buyer,title_holder,title_no,title_kind,co_owner_name,signatories,surveyor,surveyor_license,coordinates,area_sqft,price_usd,doc_date
+survey_plan,AUSTIN-4,"Hyde Park, Lot 4, Austin, Texas",,,,,,,,K. Patel,TX-2041,"(200,0) (300,0) (300,65) (200,65)",6500,,2026-11-02
+title_policy,AUSTIN-4,"Hyde Park, Lot 4, Austin, Texas",,,Thompson Family,TRAVIS-2020-7712,co-owned,Thompson,,,,,,,2020-05-19
+deed,AUSTIN-4,,Thompson Family,To Be Completed,,,,,,,,,,520000,2026-12-01
+co_owner_consent,AUSTIN-4,,,,,,,Thompson,"Mr J. Thompson; Mrs L. Thompson; Mr M. Thompson",,,,,,2026-11-28
+seller_id,AUSTIN-4,,Thompson Family,,,,,,,,,,,,2026-11-28
+purchase_receipt,AUSTIN-4,,Thompson Family,To Be Completed,,,,,,,,,,520000,2026-12-01

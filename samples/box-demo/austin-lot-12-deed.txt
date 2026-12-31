@@ -1,0 +1,6 @@
+Document: Warranty Deed
+Lot: AUSTIN-12
+Seller: Daniel Brooks
+Buyer: To Be Completed
+Price: $380,000
+Date: 2026-12-20

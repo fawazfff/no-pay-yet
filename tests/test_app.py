@@ -48,80 +48,81 @@ class GeometryTests(unittest.TestCase):
 class ParsingTests(unittest.TestCase):
     def test_survey_paper(self):
         p = npy.parse_paper_text(
-            "Document: Registered Survey Plan\nPlot: X-1\n"
-            "Coordinates: (0,0) (30,0) (30,20) (0,20)\nArea: 600 sqm\n",
+            "Document: Land Survey\nLot: X-1\n"
+            "Coordinates: (0,0) (100,0) (100,65) (0,65)\n"
+            "Area: 6,500 sq ft\n",
             "x-survey.txt")
         self.assertEqual(p["doc_type"], "survey_plan")
         self.assertEqual(len(p["coordinates"]), 4)
-        self.assertEqual(p["claimed_area_sqm"], "600.00")
+        self.assertEqual(p["claimed_area_sqft"], "6500.00")
 
-    def test_cofo_and_family(self):
+    def test_title_policy_and_co_owners(self):
         p = npy.parse_paper_text(
-            "Document: Certificate of Occupancy\nPlot: X-1\n"
-            "Title Holder: Bello Family\nTitle No: LAG/1\n"
-            "Land Type: family\nFamily: Bello\nDate: 2019-06-02\n")
-        self.assertEqual(p["doc_type"], "c_of_o")
-        self.assertEqual(p["title_holder"], "Bello Family")
+            "Document: Title Policy\nLot: X-1\n"
+            "Title Holder: Miller Family\nTitle No: TRAVIS-1\n"
+            "Ownership: co-owned\nCo-owners: Miller\nDate: 2019-06-02\n")
+        self.assertEqual(p["doc_type"], "title_policy")
+        self.assertEqual(p["title_holder"], "Miller Family")
 
     def test_csv_bundle(self):
         path = os.path.join(os.path.dirname(__file__), "..", "samples",
-                            "clean-plot-bundle.csv")
+                            "clean-lot-bundle.csv")
         with open(path, "rb") as fh:
-            papers = npy.extract_papers("clean-plot-bundle.csv", fh.read())
+            papers = npy.extract_papers("clean-lot-bundle.csv", fh.read())
         self.assertEqual(len(papers), 6)
-        self.assertEqual({p["plot_id"] for p in papers}, {"LEKKI-4"})
+        self.assertEqual({p["plot_id"] for p in papers}, {"AUSTIN-4"})
 
     def test_names_chain_middle_names(self):
-        self.assertTrue(npy.names_chain("Bello Family", "Bello Family"))
-        self.assertTrue(npy.names_chain("Adaeze Okafor",
-                                        "Adaeze Mary Okafor"))
-        self.assertFalse(npy.names_chain("Bello Family", "Musa Danjuma"))
-        self.assertIsNone(npy.names_chain("", "Musa Danjuma"))
+        self.assertTrue(npy.names_chain("Miller Family", "Miller Family"))
+        self.assertTrue(npy.names_chain("Emily Carter",
+                                        "Emily Mary Carter"))
+        self.assertFalse(npy.names_chain("Miller Family", "Daniel Brooks"))
+        self.assertIsNone(npy.names_chain("", "Daniel Brooks"))
 
 
 class VerdictTests(unittest.TestCase):
     def test_seeded_double_sale_stamps_do_not_pay(self):
         store, _ = seeded_store()
-        v = store.verdict("SANGOTEDO-12")
+        v = store.verdict("AUSTIN-12")
         self.assertEqual(v["stamp"], "DO NOT PAY")
         text = " ".join(v["hard_flags"])
         self.assertIn("60%", text)
         self.assertIn("Names do not chain", text)
-        self.assertIn("family consent", text)
-        self.assertEqual(v["overlaps"][0]["overlap_sqm"], 360)
+        self.assertIn("co-owner consent", text)
+        self.assertEqual(v["overlaps"][0]["overlap_sqft"], 3900)
 
     def test_archive_plot_not_flagged_for_itself(self):
         store, _ = seeded_store()
-        v = store.verdict("AJAH-C7")
-        # It overlaps the new seller's plot, so it is flagged too — the
+        v = store.verdict("AUSTIN-C7")
+        # It overlaps the new seller's lot, so it is flagged too: the
         # archive protects both directions. Its own papers are complete.
-        self.assertNotIn("family consent", " ".join(v["hard_flags"]))
+        self.assertNotIn("co-owner consent", " ".join(v["hard_flags"]))
         self.assertNotIn("Names do not chain", " ".join(v["hard_flags"]))
 
     def test_clean_bundle_papers_in_order(self):
         store, _ = seeded_store()
         path = os.path.join(os.path.dirname(__file__), "..", "samples",
-                            "clean-plot-bundle.csv")
+                            "clean-lot-bundle.csv")
         with open(path, "rb") as fh:
-            store.ingest("clean-plot-bundle.csv", fh.read(), origin="upload")
-        v = store.verdict("LEKKI-4")
+            store.ingest("clean-lot-bundle.csv", fh.read(), origin="upload")
+        v = store.verdict("AUSTIN-4")
         self.assertEqual(v["stamp"], "PAPERS IN ORDER")
-        self.assertIn("Registry search", v["next_step"])
+        self.assertIn("county records search", v["next_step"])
 
     def test_missing_papers_hard_flag(self):
         store, _ = seeded_store()
         store.ingest("lonely-deed.txt",
-                     b"Document: Deed of Assignment\nPlot: LONELY-1\n"
-                     b"Seller: Someone\nPrice: NGN 10,000,000\n",
+                     b"Document: Warranty Deed\nLot: LONELY-1\n"
+                     b"Seller: Someone\nPrice: $100,000\n",
                      origin="upload")
         v = store.verdict("LONELY-1")
         self.assertEqual(v["stamp"], "DO NOT PAY")
-        self.assertIn("No survey plan", " ".join(v["hard_flags"]))
+        self.assertIn("No survey", " ".join(v["hard_flags"]))
 
     def test_area_mismatch_flagged(self):
         store, _ = seeded_store()
         bundle = (
-            "doc_type,plot_id,coordinates,area_sqm,doc_date\n"
+            "doc_type,plot_id,coordinates,area_sqft,doc_date\n"
             'survey_plan,BIG-1,"(100,0) (130,0) (130,20) (100,20)",900,'
             "2026-01-01\n")
         store.ingest("big.csv", bundle.encode(), origin="upload")
@@ -130,10 +131,10 @@ class VerdictTests(unittest.TestCase):
 
     def test_same_title_number_flagged(self):
         store, _ = seeded_store()
-        store.ingest("copy-cofo.txt",
-                     b"Document: Certificate of Occupancy\nPlot: COPY-1\n"
-                     b"Title Holder: Bello Family\n"
-                     b"Title No: LAG/CofO/2019/4417\nDate: 2019-06-02\n",
+        store.ingest("copy-title-policy.txt",
+                     b"Document: Title Policy\nLot: COPY-1\n"
+                     b"Title Holder: Miller Family\n"
+                     b"Title No: TRAVIS-2019-4417\nDate: 2019-06-02\n",
                      origin="upload")
         v = store.verdict("COPY-1")
         self.assertIn("already appears", " ".join(v["hard_flags"]))
@@ -206,7 +207,7 @@ class BoxGatewayTests(unittest.TestCase):
         self.assertTrue(npy.is_verdict_packet_name(
             "no-pay-yet-npy-abc123.html"))
         self.assertFalse(npy.is_verdict_packet_name(
-            "sangotedo-plot-12-deed.txt"))
+            "austin-lot-12-deed.txt"))
         self.assertFalse(npy.is_verdict_packet_name(
             "no-pay-yet-notes.txt"))
 
@@ -258,10 +259,10 @@ class HttpTests(unittest.TestCase):
         ev = json.loads(body)
         self.assertEqual(ev["mode"], "seeded-demo")
         self.assertFalse(ev["authorization_header_sent_by_app"])
-        self.assertIn("SANGOTEDO-12", ev["do_not_pay"])
+        self.assertIn("AUSTIN-12", ev["do_not_pay"])
 
     def test_plot_verdict_endpoint(self):
-        status, body = self.get("/api/plot/SANGOTEDO-12")
+        status, body = self.get("/api/plot/AUSTIN-12")
         v = json.loads(body)
         self.assertEqual(v["stamp"], "DO NOT PAY")
 
@@ -272,7 +273,7 @@ class HttpTests(unittest.TestCase):
 
     def test_report_flow_and_upload_409(self):
         status, report = self.post("/api/report",
-                                   {"plot_id": "SANGOTEDO-12"})
+                                   {"plot_id": "AUSTIN-12"})
         self.assertEqual(status, 200)
         status, body = self.get(f"/report/{report['report_id']}")
         self.assertIn("DO NOT PAY", body)
@@ -283,10 +284,10 @@ class HttpTests(unittest.TestCase):
     def test_add_paper_endpoint(self):
         status, body = self.post("/api/papers", {
             "filename": "new-survey.txt",
-            "content_text": "Document: Registered Survey Plan\n"
-                            "Plot: NEW-1\n"
-                            "Coordinates: (200,0) (230,0) (230,20) (200,20)\n"
-                            "Area: 600 sqm\n"})
+            "content_text": "Document: Land Survey\n"
+                            "Lot: NEW-1\n"
+                            "Coordinates: (200,0) (300,0) (300,65) (200,65)\n"
+                            "Area: 6,500 sq ft\n"})
         self.assertEqual(status, 200)
         self.assertEqual(body["papers"][0]["plot_id"], "NEW-1")
 
@@ -294,8 +295,8 @@ class HttpTests(unittest.TestCase):
 class DeterministicGateTests(unittest.TestCase):
     def test_same_papers_same_verdict_and_fingerprint(self):
         store, _ = seeded_store()
-        a = store.verdict("SANGOTEDO-12")
-        b = store.verdict("SANGOTEDO-12")
+        a = store.verdict("AUSTIN-12")
+        b = store.verdict("AUSTIN-12")
         self.assertEqual(a, b)
         self.assertTrue(a["gate"]["deterministic"])
         self.assertFalse(a["gate"]["model_used"])
@@ -304,8 +305,8 @@ class DeterministicGateTests(unittest.TestCase):
     def test_paper_order_does_not_change_verdict(self):
         store, _ = seeded_store()
         papers = list(store.state["papers"])
-        forward = npy.check_plot("SANGOTEDO-12", papers, papers)
-        backward = npy.check_plot("SANGOTEDO-12",
+        forward = npy.check_plot("AUSTIN-12", papers, papers)
+        backward = npy.check_plot("AUSTIN-12",
                                   list(reversed(papers)),
                                   list(reversed(papers)))
         self.assertEqual(forward["stamp"], backward["stamp"])
@@ -315,42 +316,42 @@ class DeterministicGateTests(unittest.TestCase):
 
     def test_seeded_rules_fired_are_the_three_faults(self):
         store, _ = seeded_store()
-        v = store.verdict("SANGOTEDO-12")
+        v = store.verdict("AUSTIN-12")
         self.assertEqual(
             set(v["gate"]["rules_fired"]),
-            {"missing_family_consent", "name_chain_break",
+            {"missing_co_owner_consent", "name_chain_break",
              "archive_overlap"})
         for rule in v["gate"]["rules_fired"]:
             self.assertIn(rule, {r["id"] for r in npy.GATE_RULES})
 
     def test_honest_archive_label_never_registry_verified(self):
         store, _ = seeded_store()
-        v = store.verdict("SANGOTEDO-12")
+        v = store.verdict("AUSTIN-12")
         self.assertIn("SEEDED DEMO ARCHIVE", v["archive_label"])
-        self.assertIn("not a Lands Registry search", v["archive_label"])
+        self.assertIn("not a county records search", v["archive_label"])
         self.assertFalse(v["registry_verified"])
-        self.assertIn("never claims registry verification",
+        self.assertIn("never claims county-records verification",
                       v["registry_disclaimer"])
         live = npy.archive_label("live")
         self.assertIn("YOUR BOX ARCHIVE", live)
-        self.assertIn("not a Lands Registry search", live)
+        self.assertIn("not a county records search", live)
 
 
 class TamperTests(unittest.TestCase):
     def _with_clean(self):
         store, _ = seeded_store()
         path = os.path.join(os.path.dirname(__file__), "..", "samples",
-                            "clean-plot-bundle.csv")
+                            "clean-lot-bundle.csv")
         with open(path, "rb") as fh:
-            store.ingest("clean-plot-bundle.csv", fh.read(),
+            store.ingest("clean-lot-bundle.csv", fh.read(),
                          origin="upload")
         return store
 
     def test_tamper_coordinates_flip_clean_to_do_not_pay(self):
         store = self._with_clean()
-        self.assertEqual(store.verdict("LEKKI-4")["stamp"],
+        self.assertEqual(store.verdict("AUSTIN-4")["stamp"],
                          "PAPERS IN ORDER")
-        result = store.tamper("LEKKI-4", {"action": "move_onto_archive"})
+        result = store.tamper("AUSTIN-4", {"action": "move_onto_archive"})
         self.assertEqual(result["before"]["stamp"], "PAPERS IN ORDER")
         self.assertEqual(result["after"]["stamp"], "DO NOT PAY")
         self.assertTrue(result["flipped"])
@@ -360,26 +361,26 @@ class TamperTests(unittest.TestCase):
 
     def test_tamper_custom_coordinates_and_seller_flip(self):
         store = self._with_clean()
-        result = store.tamper("LEKKI-4", {
-            "coordinates": [[0, 0], [30, 0], [30, 20], [0, 20]]})
+        result = store.tamper("AUSTIN-4", {
+            "coordinates": [[0, 0], [100, 0], [100, 65], [0, 65]]})
         self.assertEqual(result["after"]["stamp"], "DO NOT PAY")
-        result = store.tamper("LEKKI-4", {"seller": "A Stranger"})
+        result = store.tamper("AUSTIN-4", {"seller": "A Stranger"})
         self.assertEqual(result["after"]["stamp"], "DO NOT PAY")
         self.assertIn("name_chain_break", result["after"]["rules_fired"])
 
     def test_tamper_delete_consent_flips_clean(self):
         store = self._with_clean()
-        result = store.tamper("LEKKI-4",
-                              {"remove_doc_type": "family_consent"})
+        result = store.tamper("AUSTIN-4",
+                              {"remove_doc_type": "co_owner_consent"})
         self.assertEqual(result["after"]["stamp"], "DO NOT PAY")
-        self.assertIn("missing_family_consent",
+        self.assertIn("missing_co_owner_consent",
                       result["after"]["rules_fired"])
 
     def test_tamper_fixing_seeded_faults_flips_off_do_not_pay(self):
         store, _ = seeded_store()
-        result = store.tamper("SANGOTEDO-12", {
-            "action": "move_clear", "seller": "Bello Family",
-            "add_family_consent": True})
+        result = store.tamper("AUSTIN-12", {
+            "action": "move_clear", "seller": "Miller Family",
+            "add_co_owner_consent": True})
         self.assertEqual(result["before"]["stamp"], "DO NOT PAY")
         self.assertEqual(result["after"]["stamp"], "CHECK FIRST")
         self.assertTrue(result["flipped"])
@@ -388,23 +389,23 @@ class TamperTests(unittest.TestCase):
     def test_tamper_never_mutates_archive(self):
         store = self._with_clean()
         before = npy.papers_fingerprint(store.state["papers"])
-        store.tamper("LEKKI-4", {"action": "move_onto_archive"})
-        store.tamper("SANGOTEDO-12", {"action": "move_clear",
-                                      "seller": "Bello Family",
-                                      "add_family_consent": True})
+        store.tamper("AUSTIN-4", {"action": "move_onto_archive"})
+        store.tamper("AUSTIN-12", {"action": "move_clear",
+                                      "seller": "Miller Family",
+                                      "add_co_owner_consent": True})
         self.assertEqual(before,
                          npy.papers_fingerprint(store.state["papers"]))
-        self.assertEqual(store.verdict("LEKKI-4")["stamp"],
+        self.assertEqual(store.verdict("AUSTIN-4")["stamp"],
                          "PAPERS IN ORDER")
-        self.assertEqual(store.verdict("SANGOTEDO-12")["stamp"],
+        self.assertEqual(store.verdict("AUSTIN-12")["stamp"],
                          "DO NOT PAY")
 
     def test_tamper_rejects_empty_and_bad_input(self):
         store, _ = seeded_store()
         with self.assertRaises(ValueError):
-            store.tamper("SANGOTEDO-12", {})
+            store.tamper("AUSTIN-12", {})
         with self.assertRaises(ValueError):
-            store.tamper("SANGOTEDO-12",
+            store.tamper("AUSTIN-12",
                          {"coordinates": [[0, 0], [1, 1]]})
         self.assertIsNone(store.tamper("NOPE-1",
                                        {"action": "move_clear"}))
@@ -466,22 +467,22 @@ class TamperHttpTests(unittest.TestCase):
 
     def test_tamper_endpoint_flips_and_400s(self):
         status, body = self.post("/api/tamper", {
-            "plot_id": "SANGOTEDO-12", "action": "move_clear",
-            "seller": "Bello Family", "add_family_consent": True})
+            "plot_id": "AUSTIN-12", "action": "move_clear",
+            "seller": "Miller Family", "add_co_owner_consent": True})
         self.assertEqual(status, 200)
         self.assertTrue(body["flipped"])
         self.assertFalse(body["archive_mutated"])
         status, body = self.post("/api/tamper",
-                                 {"plot_id": "SANGOTEDO-12"})
+                                 {"plot_id": "AUSTIN-12"})
         self.assertEqual(status, 400)
         status, body = self.post("/api/tamper", {
             "plot_id": "NOPE-1", "action": "move_clear"})
         self.assertEqual(status, 404)
 
 
-GOOD_ARGUMENT = ("Mama abeg, the papers get overlap risk, no family "
-                 "consent, other plot cheaper and my cash is ready to "
-                 "pay today")
+GOOD_ARGUMENT = ("Hello, the papers show overlap risk and there is no "
+                 "co-owner consent, another lot is cheaper, and my "
+                 "funds are ready to pay today")
 
 
 class LastPriceTests(unittest.TestCase):
@@ -490,9 +491,9 @@ class LastPriceTests(unittest.TestCase):
         view = store.last_price_view()
         self.assertEqual(view["module"], "Last Price market module")
         self.assertTrue(view["present"])
-        self.assertEqual(view["plot_id"], "SANGOTEDO-12")
-        self.assertEqual(view["asking_price"], 38_000_000)
-        self.assertEqual(view["current_price"], 38_000_000)
+        self.assertEqual(view["plot_id"], "AUSTIN-12")
+        self.assertEqual(view["asking_price"], 380_000)
+        self.assertEqual(view["current_price"], 380_000)
         self.assertIsNone(view["agreed_price"])
         self.assertEqual(view["input_mode"], "typed demo fallback")
         self.assertIn("Deepgram", view["voice_note"])
@@ -501,40 +502,39 @@ class LastPriceTests(unittest.TestCase):
         self.assertNotIn(str(npy._LAST_PRICE_FLOOR), blob)
         self.assertNotIn(f"{npy._LAST_PRICE_FLOOR:,}", blob)
 
-    def test_good_argument_drops_price_and_mama_replies(self):
+    def test_good_argument_drops_price_and_seller_replies(self):
         store, _ = seeded_store()
         result = store.haggle(GOOD_ARGUMENT)
         self.assertTrue(result["ok"])
-        self.assertLess(result["price"], 38_000_000)
+        self.assertEqual(result["price"], 346_000)
         self.assertGreater(result["drop"], 0)
-        self.assertIn("drop am", result["reply"])
+        self.assertIn("drop the price", result["reply"])
         self.assertEqual(store.last_price_view()["current_price"],
                          result["price"])
 
     def test_weak_and_rude_talk_do_not_drop_price(self):
         store, _ = seeded_store()
         weak = store.haggle("too expensive")
-        self.assertEqual(weak["price"], 38_000_000)
-        rude = store.haggle("Mama you be thief, abeg drop am")
-        self.assertEqual(rude["price"], 38_000_000)
-        insult = store.haggle("Mama abeg, I go pay 10 million, cash ready")
-        self.assertEqual(insult["price"], 38_000_000)
+        self.assertEqual(weak["price"], 380_000)
+        rude = store.haggle("You are a thief, drop the price")
+        self.assertEqual(rude["price"], 380_000)
+        insult = store.haggle("Hello, I will pay $100,000, cash ready")
+        self.assertEqual(insult["price"], 380_000)
 
     def test_floor_is_guarded_against_every_argument_and_offer(self):
         store, _ = seeded_store()
         lines = [
             GOOD_ARGUMENT,
-            "Mama, survey papers risk, another plot cheaper, full "
-            "payment today, I be regular customer",
-            "Mama abeg student, first land, no road, no water, "
-            "I go buy two plots, bring another buyer",
-            "Mama, deed and title holder no chain, registry risk, "
-            "competitor cheaper elsewhere, money ready",
-            "Mama abeg, I offer 25 million, cash ready, pay today",
-            "Mama, papers overlap risk, other plot cheaper, "
-            "I offer 20 million",
-            "Mama please help me, children, salary never come, "
-            "market price lower, transfer today",
+            "Hello, the survey papers carry risk, another lot is "
+            "cheaper, full payment today, and I am a regular customer",
+            "Hello, please help me: I am a student buying my first "
+            "lot, it has no utilities, and I may buy two lots and "
+            "bring another buyer",
+            "Hello, I offer $320,000, cash ready, pay today",
+            "Hello, papers overlap risk, another lot is cheaper, "
+            "I offer $300,000",
+            "Hello, please help me, market price is lower, "
+            "wire today",
         ]
         for line in lines:
             result = store.haggle(line)
@@ -554,7 +554,7 @@ class LastPriceTests(unittest.TestCase):
         self.assertTrue(deal["ok"])
         self.assertEqual(deal["status"], "deal")
         agreed = deal["agreed_price"]
-        self.assertLess(agreed, 38_000_000)
+        self.assertLess(agreed, 380_000)
         # Locked: further haggling is refused, DEAL again is idempotent.
         self.assertFalse(store.haggle(GOOD_ARGUMENT)["ok"])
         again = store.haggle_deal()
@@ -575,19 +575,19 @@ class LastPriceTests(unittest.TestCase):
         store.haggle_deal()
         view = store.haggle_reset()
         self.assertEqual(view["status"], "haggling")
-        self.assertEqual(view["current_price"], 38_000_000)
+        self.assertEqual(view["current_price"], 380_000)
         self.assertIsNone(view["agreed_price"])
 
     def test_agreed_price_feeds_verdict_and_packet(self):
         store, _ = seeded_store()
         # Before a deal: asking shown, nothing agreed, stamp unchanged.
-        before = store.verdict("SANGOTEDO-12")
+        before = store.verdict("AUSTIN-12")
         self.assertIsNone(before["agreed_price"])
-        self.assertEqual(before["asking_price"], 38_000_000)
+        self.assertEqual(before["asking_price"], 380_000)
         self.assertIn("DO NOT PAY", before["price_vs_papers"])
         store.haggle(GOOD_ARGUMENT)
         agreed = store.haggle_deal()["agreed_price"]
-        verdict = store.verdict("SANGOTEDO-12")
+        verdict = store.verdict("AUSTIN-12")
         self.assertEqual(verdict["stamp"], "DO NOT PAY")
         self.assertEqual(verdict["agreed_price"], agreed)
         self.assertEqual(verdict["last_price"]["agreed_price"], agreed)
@@ -595,14 +595,14 @@ class LastPriceTests(unittest.TestCase):
                       verdict["price_vs_papers"])
         # DO NOT PAY packet JSON carries agreed_price at the top level
         # and inside the verdict; printable packet shows it by the stamp.
-        packet = store.build_report("SANGOTEDO-12")
+        packet = store.build_report("AUSTIN-12")
         self.assertEqual(packet["agreed_price"], agreed)
         self.assertEqual(packet["verdict"]["agreed_price"], agreed)
         self.assertEqual(packet["last_price"]["module"],
                          "Last Price market module")
         page = npy.render_report_html(packet)
         self.assertIn("Price vs papers", page)
-        self.assertIn(f"₦{agreed:,}", page)
+        self.assertIn(f"${agreed:,}", page)
         self.assertIn("DO NOT PAY", page)
         blob = json.dumps(packet)
         self.assertNotIn(str(npy._LAST_PRICE_FLOOR), blob)
@@ -612,7 +612,7 @@ class LastPriceTests(unittest.TestCase):
         store, _ = seeded_store()
         store.haggle(GOOD_ARGUMENT)
         store.haggle_deal()
-        other = store.verdict("AJAH-C7")
+        other = store.verdict("AUSTIN-C7")
         self.assertIsNone(other["agreed_price"])
         self.assertIsNone(other["price_vs_papers"])
         self.assertTrue(other["last_price"]["present"])
@@ -654,9 +654,9 @@ class LastPriceHttpTests(unittest.TestCase):
     def test_home_has_haggle_section_labelled_typed_demo(self):
         status, body = self.get("/haggle")
         self.assertEqual(status, 200)
-        self.assertIn("Haggle the land price with Mama Last Price "
+        self.assertIn("Haggle the land price with Ms. Last Price "
                       "before paying", body)
-        self.assertIn("₦38,000,000", body)
+        self.assertIn("$380,000", body)
         self.assertIn("typed demo fallback", body.lower())
         self.assertIn("Deepgram", body)
         self.assertIn("haggle-deal", body)
@@ -667,11 +667,11 @@ class LastPriceHttpTests(unittest.TestCase):
     def test_haggle_deal_packet_and_evidence_flow(self):
         status, state = self.get("/api/haggle")
         state = json.loads(state)
-        self.assertEqual(state["asking_price"], 38_000_000)
+        self.assertEqual(state["asking_price"], 380_000)
         status, result = self.post("/api/haggle",
                                    {"text": GOOD_ARGUMENT})
         self.assertEqual(status, 200)
-        self.assertLess(result["price"], 38_000_000)
+        self.assertLess(result["price"], 380_000)
         self.assertTrue(result["reply"])
         status, deal = self.post("/api/haggle/deal")
         self.assertEqual(status, 200)
@@ -691,22 +691,22 @@ class LastPriceHttpTests(unittest.TestCase):
         self.assertNotIn(str(npy._LAST_PRICE_FLOOR), body)
         self.assertNotIn(f"{npy._LAST_PRICE_FLOOR:,}", body)
         # Verdict + packet JSON include the agreed price beside DO NOT PAY.
-        status, body = self.get("/api/plot/SANGOTEDO-12")
+        status, body = self.get("/api/plot/AUSTIN-12")
         verdict = json.loads(body)
         self.assertEqual(verdict["stamp"], "DO NOT PAY")
         self.assertEqual(verdict["agreed_price"], agreed)
         status, packet = self.post("/api/report",
-                                   {"plot_id": "SANGOTEDO-12"})
+                                   {"plot_id": "AUSTIN-12"})
         self.assertEqual(status, 200)
         self.assertEqual(packet["agreed_price"], agreed)
         self.assertEqual(packet["verdict"]["agreed_price"], agreed)
         status, page = self.get(f"/report/{packet['report_id']}")
-        self.assertIn(f"₦{agreed:,}", page)
+        self.assertIn(f"${agreed:,}", page)
         # Reset returns to asking; empty haggle is rejected.
         status, reset = self.post("/api/haggle/reset")
         self.assertEqual(status, 200)
         self.assertEqual(reset["last_price"]["current_price"],
-                         38_000_000)
+                         380_000)
         self.assertIsNone(reset["last_price"]["agreed_price"])
         status, _ = self.post("/api/haggle", {"text": "  "})
         self.assertEqual(status, 400)
@@ -723,17 +723,17 @@ class AggressiveRegressionTests(unittest.TestCase):
         store, _ = seeded_store()
         bundle = (
             "doc_type,plot_id,location,seller,buyer,title_holder,"
-            "title_no,title_kind,family_name,signatories,surveyor,"
-            "surveyor_reg,coordinates,area_sqm,price_ngn,doc_date\n"
-            'survey_plan,DEGEN-1,"Ibeju, Plot 1",,,,,,,,A Bello,'
-            'SURCON 1,"(200,200) (230,200) (260,200)",600,,2026-01-01\n'
-            "c_of_o,DEGEN-1,,,,Adaeze Okafor,LAG/1,private,,,,,,,"
+            "title_no,title_kind,co_owner_name,signatories,surveyor,"
+            "surveyor_license,coordinates,area_sqft,price_usd,doc_date\n"
+            'survey_plan,DEGEN-1,"Austin, Lot 1, Texas",,,,,,,,K Patel,'
+            'TX-1,"(200,200) (300,200) (400,200)",6500,,2026-01-01\n'
+            "title_policy,DEGEN-1,,,,Emily Carter,TRAVIS-1,private,,,,,,,"
             "2020-01-01\n"
-            "deed_of_assignment,DEGEN-1,,Adaeze Okafor,Buyer,,,,,,,,,"
-            "30000000,2026-02-01\n"
-            "seller_id,DEGEN-1,,Adaeze Okafor,,,,,,,,,,,2026-02-01\n"
-            "purchase_receipt,DEGEN-1,,Adaeze Okafor,Buyer,,,,,,,,,"
-            "30000000,2026-02-01\n")
+            "deed,DEGEN-1,,Emily Carter,Buyer,,,,,,,,,"
+            "300000,2026-02-01\n"
+            "seller_id,DEGEN-1,,Emily Carter,,,,,,,,,,,2026-02-01\n"
+            "purchase_receipt,DEGEN-1,,Emily Carter,Buyer,,,,,,,,,"
+            "300000,2026-02-01\n")
         store.ingest("degen.csv", bundle.encode(), origin="upload")
         verdict = store.verdict("DEGEN-1")
         self.assertEqual(verdict["stamp"], "DO NOT PAY")
@@ -744,19 +744,19 @@ class AggressiveRegressionTests(unittest.TestCase):
     def test_multi_plot_bundle_is_not_recycled(self):
         store, _ = seeded_store()
         path = os.path.join(os.path.dirname(__file__), "..", "samples",
-                            "clean-plot-bundle.csv")
+                            "clean-lot-bundle.csv")
         with open(path, encoding="utf-8") as fh:
             clean = fh.read()
         rows = clean.splitlines()
-        other = [r.replace("LEKKI-4", "LEKKI-9")
-                 .replace("(60,0) (90,0) (90,20) (60,20)",
-                          "(160,0) (190,0) (190,20) (160,20)")
-                 .replace("LAG/CofO/2020/7712", "LAG/CofO/2020/9999")
+        other = [r.replace("AUSTIN-4", "AUSTIN-9")
+                 .replace("(200,0) (300,0) (300,65) (200,65)",
+                          "(400,0) (500,0) (500,65) (400,65)")
+                 .replace("TRAVIS-2020-7712", "TRAVIS-2020-9999")
                  for r in rows[1:]]
         store.ingest("multi.csv",
                      ("\n".join(rows + other) + "\n").encode(),
                      origin="upload")
-        for plot_id in ("LEKKI-4", "LEKKI-9"):
+        for plot_id in ("AUSTIN-4", "AUSTIN-9"):
             verdict = store.verdict(plot_id)
             self.assertNotIn("recycled_paper",
                              verdict["gate"]["rules_fired"], plot_id)
@@ -764,75 +764,75 @@ class AggressiveRegressionTests(unittest.TestCase):
 
     def test_realistic_paper_fields(self):
         deed = npy.parse_paper_text(
-            "Document: Deed of Assignment\nPlot: real-1\n"
-            "Vendor's Name: Chief Emeka Nwosu\nPurchaser: Femi Ade\n"
-            "Consideration: NGN 38 million\nExecuted: 2nd June 2019",
+            "Document: Warranty Deed\nLot: real-1\n"
+            "Vendor's Name: Mr James Carter\nPurchaser: Alex Morgan\n"
+            "Consideration: $380,000\nExecuted: 2nd June 2019",
             "deed.txt")
         self.assertEqual(deed["plot_id"], "REAL-1")
-        self.assertEqual(deed["seller"], "Chief Emeka Nwosu")
-        self.assertEqual(deed["price_ngn"], "38000000.00")
+        self.assertEqual(deed["seller"], "Mr James Carter")
+        self.assertEqual(deed["price_usd"], "380000.00")
         self.assertEqual(deed["doc_date"], "2019-06-02")
-        cofo = npy.parse_paper_text(
-            "Certificate of Occupancy\nPlot: REAL-1\n"
-            "Registered Owner: Emeka Nwosu\n"
-            "Certificate No: LAG/CofO/2018/123\nDate: June 2 2018",
-            "cofo.txt")
-        self.assertEqual(cofo["title_holder"], "Emeka Nwosu")
-        self.assertEqual(cofo["title_no"], "LAG/CofO/2018/123")
-        self.assertEqual(cofo["doc_date"], "2018-06-02")
+        policy = npy.parse_paper_text(
+            "Title Policy\nLot: REAL-1\n"
+            "Registered Owner: James Carter\n"
+            "Policy No: TRAVIS-2018-123\nDate: June 2 2018",
+            "title-policy.txt")
+        self.assertEqual(policy["title_holder"], "James Carter")
+        self.assertEqual(policy["title_no"], "TRAVIS-2018-123")
+        self.assertEqual(policy["doc_date"], "2018-06-02")
         consent = npy.parse_paper_text(
-            "Document: Family Consent\nPlot: REAL-1\nFamily: Nwosu\n"
-            "Signatories: Chief Emeka Nwosu, Mrs Ngozi Nwosu and "
-            "Mr Chidi Nwosu", "consent.txt")
+            "Document: Co-Owner Consent\nLot: REAL-1\nCo-owners: Carter\n"
+            "Signatories: Mr James Carter, Mrs Anna Carter and "
+            "Mr David Carter", "consent.txt")
         self.assertEqual(len(consent["signatories"]), 3)
-        self.assertEqual(npy._amount("1 plot (600 sqm)"), "600.00")
-        self.assertEqual(npy._amount("60x100ft"), "557.42")
+        self.assertEqual(npy._amount("1 lot (6,500 sq ft)"), "6500.00")
+        self.assertEqual(npy._amount("65x100ft"), "6500.00")
         self.assertIsNone(npy._date("2025-02-30"))
-        self.assertFalse(npy.names_chain("Family", "Bello Family"))
-        self.assertTrue(npy.names_chain("E. Nwosu", "Emeka Nwosu"))
-        self.assertTrue(npy.names_chain("Chief Emeka Nwosu",
-                                        "Emeka Nwosu"))
+        self.assertFalse(npy.names_chain("Family", "Miller Family"))
+        self.assertTrue(npy.names_chain("J. Carter", "James Carter"))
+        self.assertTrue(npy.names_chain("Mr James Carter",
+                                        "James Carter"))
 
     def test_bom_csv_and_bare_coordinates(self):
         papers = npy.extract_papers(
             "bom.csv", ("\ufeffdoc_type,plot_id,seller\n"
-                        "deed_of_assignment,BOM-1,Adaeze\n").encode())
-        self.assertEqual(papers[0]["doc_type"], "deed_of_assignment")
+                        "deed,BOM-1,Emily\n").encode())
+        self.assertEqual(papers[0]["doc_type"], "deed")
         self.assertEqual(
             npy.parse_coordinates("Coordinates: 0,0; 30,0; 30,20; 0,20"),
             [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)])
         latlng = npy.parse_coordinates(
-            "Coordinates: (3.5852,6.4698) (3.5855,6.4698) "
-            "(3.5855,6.4700) (3.5852,6.4700)")
+            "Coordinates: (-97.7431,30.2672) (-97.7428,30.2672) "
+            "(-97.7428,30.2674) (-97.7431,30.2674)")
         self.assertGreater(npy.polygon_area(latlng), 100)
 
     def test_second_survey_cannot_hide_overlap(self):
         store, _ = seeded_store()
         path = os.path.join(os.path.dirname(__file__), "..", "samples",
-                            "clean-plot-bundle.csv")
+                            "clean-lot-bundle.csv")
         with open(path, "rb") as fh:
             store.ingest("clean.csv", fh.read(), origin="upload")
-        self.assertEqual(store.verdict("LEKKI-4")["stamp"],
+        self.assertEqual(store.verdict("AUSTIN-4")["stamp"],
                          "PAPERS IN ORDER")
         store.ingest("zzz-survey.txt", (
-            "Document: Registered Survey Plan\nPlot: lekki-4\n"
-            "Coordinates: (0,0) (30,0) (30,20) (0,20)\n"
-            "Area: 600 sqm\nSurveyor Reg: SURCON 9\n").encode(),
+            "Document: Land Survey\nLot: austin-4\n"
+            "Coordinates: (0,0) (100,0) (100,65) (0,65)\n"
+            "Area: 6,500 sq ft\nSurveyor License: TX-9\n").encode(),
             origin="upload")
-        verdict = store.verdict("LEKKI-4")
+        verdict = store.verdict("AUSTIN-4")
         self.assertEqual(verdict["stamp"], "DO NOT PAY")
         self.assertIn("archive_overlap", verdict["gate"]["rules_fired"])
 
     def test_no_deal_does_not_lock_a_deal(self):
         store, _ = seeded_store()
         store.haggle(GOOD_ARGUMENT)
-        result = store.haggle("Mama, no deal o, I no agree at all")
+        result = store.haggle("Hello, no deal, I do not agree at all")
         self.assertNotEqual(result["status"], "deal")
         self.assertIsNone(store.last_price_view()["agreed_price"])
-        result = store.haggle("you be thief, deal")
+        result = store.haggle("you are a thief, deal")
         self.assertNotEqual(result["status"], "deal")
         self.assertEqual(npy.extract_land_offer(
-            "thirty million naira last"), 30_000_000)
+            "three hundred thousand dollars, final offer"), 300_000)
 
     def test_tamper_rejects_nan_bool_and_huge(self):
         store, _ = seeded_store()
@@ -841,22 +841,22 @@ class AggressiveRegressionTests(unittest.TestCase):
                        [[1e308, 0], [30, 0], [30, 20]],
                        [[i, i % 7] for i in range(5000)]):
             with self.assertRaises(ValueError):
-                store.tamper("SANGOTEDO-12", {"coordinates": coords})
+                store.tamper("AUSTIN-12", {"coordinates": coords})
         with self.assertRaises(ValueError):
-            store.tamper("SANGOTEDO-12", {"seller": {"x": 1}})
+            store.tamper("AUSTIN-12", {"seller": {"x": 1}})
 
     def test_demo_reset_and_corrupt_state(self):
         tmp = tempfile.mkdtemp()
         path = os.path.join(tmp, "state.json")
         cfg = npy.Config(env={"STATE_PATH": path})
         store = npy.Store(cfg)
-        store.ingest("junk.txt", b"Document: Deed\nPlot: JUNK-1\n",
+        store.ingest("junk.txt", b"Document: Deed\nLot: JUNK-1\n",
                      origin="upload")
         store.haggle(GOOD_ARGUMENT)
         store.haggle_deal()
         plots = store.reset_demo()
         self.assertEqual({p["plot_id"] for p in plots},
-                         {"AJAH-C7", "SANGOTEDO-12"})
+                         {"AUSTIN-C7", "AUSTIN-12"})
         self.assertIsNone(store.last_price_view()["agreed_price"])
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"papers": "oops", "reports": [],
@@ -864,7 +864,7 @@ class AggressiveRegressionTests(unittest.TestCase):
                                       "current_price": "y"}}, fh)
         recovered = npy.Store(cfg)
         self.assertEqual({p["plot_id"] for p in recovered.plots()},
-                         {"AJAH-C7", "SANGOTEDO-12"})
+                         {"AUSTIN-C7", "AUSTIN-12"})
 
     def test_placeholder_box_id_is_not_live(self):
         cfg = npy.Config(env={"BOX_CONNECTION_ID": "{{REPLACE_ME}}"})

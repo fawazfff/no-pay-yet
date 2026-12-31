@@ -1,0 +1,6 @@
+Document: Purchase Receipt
+Lot: AUSTIN-C7
+Seller: Miller Family
+Buyer: Sarah Chen
+Amount: $450,000
+Date: 2025-04-01
