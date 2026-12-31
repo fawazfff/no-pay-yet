@@ -46,6 +46,16 @@ land. Stamp: **DO NOT PAY**, three reasons, red ground on the map.
 Paste the clean bundle in `samples/clean-plot-bundle.csv` and LEKKI-4
 stamps PAPERS IN ORDER instead.
 
+Integrated **Last Price market module**: before paying, haggle the
+seeded plot's ₦38,000,000 asking price with Mama Last Price in the
+"Haggle the land price with Mama Last Price before paying" page
+(`/haggle`).
+Argue well (papers risk, a cheaper plot elsewhere, cash ready) and the
+price drops; press **DEAL** to lock the agreed price. The agreed price
+is then shown beside the verdict — price vs papers, side by side — and
+carried in the DO NOT PAY packet JSON as `agreed_price`. It never
+changes the stamp: a good price does not fix bad papers.
+
 ## Why Box + Sprite are essential, not plumbing
 
 - **Box is the archive, and the archive is the product.** A double sale
@@ -73,6 +83,10 @@ archive that catches double sales is gone.
 
 ## How a check works
 
+0. **Haggle first (Last Price module):** argue with Mama Last Price
+   over the ₦38,000,000 asking price and press **DEAL** to lock an
+   agreed price, or skip straight to the papers. Price is negotiable;
+   the stamp is not.
 1. Seller's papers go into the Box folder (`.txt` / `.csv` / `.json`
    transcriptions of survey plan, deed, C of O / Governor's Consent /
    gazette / allocation letter, family consent, seller ID, receipt;
@@ -83,8 +97,9 @@ archive that catches double sales is gone.
    the top of the home screen from its beacon coordinates, overlaps
    shaded red, verdict card overlapping the map below it.
 3. Pick the plot → stamp, reasons in plain language, next step.
-4. **Build stamped verdict** → printable page + JSON with per-paper
-   SHA-256 hashes. **Save verdict to Box** files it beside the papers.
+4. **Build stamped verdict** → printable page + JSON packet with
+   per-paper SHA-256 hashes and, when a deal was locked, `agreed_price`
+   beside the stamp. **Save verdict to Box** files it beside the papers.
 
 Checks are deterministic geometry and name/paper rules — no model, same
 papers, same stamp, every flag traceable to a paper or a coordinate.
@@ -103,6 +118,38 @@ survey coordinates onto or clear of an archive plot, type your own
 beacons, change the deed seller, delete the family consent, or fix all
 three seeded faults at once — and the stamp flips live. The archive
 itself is never mutated (`archive_mutated: false`).
+
+## Last Price market module (integrated)
+
+The haggle engine is adapted from the shared Last Price engine
+(`haggle-auntie/haggle.py`) and embedded in `app.py`, trimmed to the
+land sale, so this repo stays self-contained (stdlib only, one file).
+Deterministic keyword-scored arguments with diminishing returns on
+repeats, a patience meter, walk-away and rude-talk handling, and named
+offers met part-way. Mama's floor is guarded in code: every price passes
+through one guard function, so no argument, offer or plea can take the
+price below it, and the floor value is server-side only — never stored
+in state and never sent to the client in any view, verdict, packet or
+evidence payload (tests assert this).
+
+- `POST /api/haggle` `{text}` — one typed round; Mama replies, price
+  drops on a good argument.
+- `POST /api/haggle/deal` — DEAL button; locks `agreed_price`
+  (idempotent, persisted in `state.json` with the papers).
+- `POST /api/haggle/reset` — start the haggle again at asking price.
+- `GET /api/haggle` — current haggle state; the same state is in
+  `/api/evidence` under `last_price`, and on every verdict.
+- The agreed price feeds the verdict area (price vs papers beside the
+  stamp) and the DO NOT PAY packet: top-level `agreed_price` plus
+  `verdict.agreed_price` in the JSON, and a price-vs-papers line beside
+  the stamp on the printable page. It is attached only to the plot it
+  was haggled for and never overrides the gate.
+
+Honest input labelling: haggling in this build is a **typed demo
+fallback**, labelled as such in the UI. Voice haggling runs through the
+**Deepgram connector when it is live**; until then nothing here claims
+to be voice. The locked price is a negotiation record inside the app,
+not a contract binding a real seller.
 
 ## Why this can win the Box slot
 
@@ -166,19 +213,27 @@ What was copied, and how it maps onto No Pay Yet:
 - **Listing detail rows** — the paper checklist (survey, deed, title
   paper, family consent, seller ID, receipt) reads as detail rows:
   present or not in bundle, with the file name when present.
-- **Minimal bottom navigation** — Map / Papers / Verdict, fixed,
-  icon plus label, jumping to each part of the one page.
+- **Minimal bottom navigation** — Map / Papers / Price / Verdict /
+  Evidence, fixed, icon plus label.
 
-Functionality, element IDs, API calls, honest archive labelling, the
-DO NOT PAY gate and the judge tamper flip are unchanged; this was a
-UI and copy-clarity pass only.
+It is a real multi-page website, not one long page: `/` (Home/Map),
+`/papers`, `/haggle`, `/verdict` and `/evidence` are separate pages
+with their own titles, meta/OG tags and active nav state; the selected
+plot carries across pages (`?plot=`). A drawn logo mark doubles as the
+favicon, `/og.png` is generated in code, unknown pages get a DO NOT
+PAY 404, and page/stamp/meter motion (view transitions, stamp-in,
+patience meter, hover/press) respects `prefers-reduced-motion`. The
+seeded demo can be reset from the Papers or Evidence page
+(`POST /api/reset`, seeded mode only) so a judge's added papers never
+pollute the next run. Honest archive labelling, the DO NOT PAY gate
+and the judge tamper flip are unchanged.
 
 ## Run it
 
 ```sh
 cd no-pay-yet
 python3 app.py            # http://localhost:8080, seeded demo
-python3 -m unittest discover -s tests -v    # 37 tests, no network
+python3 -m unittest discover -s tests -v    # 60 tests, no network
 ```
 
 On a Sprite the service command is `./start.sh` (or `python3 app.py`),
@@ -221,19 +276,28 @@ port `8080`.
 
 | Route | What it does |
 |---|---|
-| `GET /` | Phone-first UI: search bar, hero plot map, overlapping verdict card, paper checklist, bottom nav |
+| `GET /` | Home/Map page: search bar, hero plot map, overlapping verdict card |
+| `GET /papers` | Papers page: bundle checklist, add a paper (paste/file/sample), demo reset |
+| `GET /haggle` | Haggle page: Mama Last Price, patience meter, chips, history, DEAL |
+| `GET /verdict` | Verdict page: stamp, reasons, packet build/save, judge tamper test |
+| `GET /evidence` | Evidence page: gate rules, stamps, fingerprints (JSON at `/api/evidence`) |
+| `GET /favicon.svg` · `/og.png` | Logo-mark favicon and generated social card |
 | `GET /api/health` | `{ok, app, mode}` |
 | `GET /api/plots` | Every archive plot: drawn size, papers, stamp |
 | `GET /api/plot/<plot_id>` | Full verdict: flags, warnings, overlaps, papers + hashes |
-| `GET /api/evidence` | Mode, honest `archive_label`, `registry_verified: false`, deterministic gate rules + papers fingerprint, Box status, stamps, `do_not_pay` list, last Box call |
+| `GET /api/evidence` | Mode, honest `archive_label`, `registry_verified: false`, deterministic gate rules + papers fingerprint, `last_price` module state, Box status, stamps, `do_not_pay` list, last Box call |
+| `GET /api/haggle` | Last Price haggle state: asking/current/agreed price, status, Mama's reply (never the floor) |
+| `POST /api/haggle` | One typed haggle round with Mama Last Price: `{text}` (typed demo fallback; Deepgram voice when the connector is live) |
+| `POST /api/haggle/deal` | DEAL: lock the agreed price (persisted; feeds verdict + packet `agreed_price`) |
+| `POST /api/haggle/reset` | Start the haggle again at the ₦38,000,000 asking price |
 | `POST /api/tamper` | Judge tamper test on a copy: `{plot_id, action: move_onto_archive\|move_clear}` or `{coordinates}`, `{seller}`, `{remove_doc_type}`, `{add_family_consent}`; returns before/after stamps, `flipped`, `archive_mutated: false` |
 | `POST /api/papers` | Add a paper: `{filename, content_text}` or `{filename, content_base64}` |
 | `POST /api/sync/box` | List + download + ingest plot papers from Box (409 in seeded mode) |
-| `POST /api/report` | Build stamped verdict: `{plot_id}` |
+| `POST /api/report` | Build stamped verdict packet: `{plot_id}`; JSON includes `agreed_price` when a Last Price deal is locked |
 | `GET /report/<id>` | Printable verdict page |
 | `GET /api/report/<id>` | Verdict JSON incl. `report_sha256` |
 | `POST /api/report/<id>/upload-box` | Upload verdict HTML + JSON back to Box |
-| `POST /api/seed` | Re-add sample papers (demo only) |
+| `POST /api/seed` · `POST /api/reset` | Reset the seeded demo archive + haggle (demo only, 409 live) |
 
 ## 60-second demo script
 
@@ -244,15 +308,20 @@ document checking second.
   itself): red ground, "OVERLAP: 60% of SANGOTEDO-12 (360 sqm) sits on
   AJAH-C7". One line on the honest archive label: seeded demo or your
   Box archive, never the Lands Registry.
-- **10–25s** — DO NOT PAY stamp, three reasons: overlap, deed seller
+- **10–22s** — DO NOT PAY stamp, three reasons: overlap, deed seller
   Musa Danjuma is not title holder Bello Family, no family consent.
   ₦38 million stays put. (Live mode: **Sync papers from Box** first.)
-- **25–40s** — Judge tamper flip: "move clear + fix seller + add
+- **22–34s** — Haggle with Mama Last Price (typed demo fallback;
+  Deepgram voice when the connector is live): papers-risk argument,
+  price drops, press **DEAL**. Agreed price appears beside the stamp —
+  price vs papers — and the stamp still says DO NOT PAY.
+- **34–46s** — Judge tamper flip: "move clear + fix seller + add
   consent" flips DO NOT PAY to CHECK FIRST live; tampering a clean
   plot's coordinates onto the archive flips it the other way.
-- **40–52s** — **Build stamped verdict**, **Save verdict to Box**; the
-  Box token never touches the Sprite, the connector gateway attaches it.
-- **52–60s** — Clean bundle stamps PAPERS IN ORDER, and it still will
+- **46–54s** — **Build stamped verdict** (packet JSON carries
+  `agreed_price`), **Save verdict to Box**; the Box token never touches
+  the Sprite, the connector gateway attaches it.
+- **54–60s** — Clean bundle stamps PAPERS IN ORDER, and it still will
   not say safe: registry search, own surveyor, lawyer. No Pay Yet.
 
 Seeded fallback: same script from the sample papers; the banner says
@@ -273,21 +342,30 @@ seeded demo archive, sync honestly explains the connector step.
 - Name chaining is exact-or-subset matching; a seller trading under a
   genuinely different name will flag until the connecting paper is added.
   That is the safe direction to be wrong.
-- Sync reads one Box folder (no recursion), up to 100 entries, files
-  ≤ 10 MB. Box upload uses `2.0/files/content` through the gateway; if
-  the gateway will not route the upload host, the error appears verbatim
-  in `/api/evidence` (`last_box_call`) and the verdict link still works.
-  Verify once live (setup step 5).
+- Haggling is a **typed demo fallback** in this build, labelled in the
+  UI; voice runs through the Deepgram connector only when it is live.
+  The haggle scoring is deterministic keywords, not a model, and a
+  locked agreed price is an in-app negotiation record, not a contract
+  with a real seller. It never changes the papers stamp.
+- Sync walks the Box folder (subfolders to depth 4, up to 500 files,
+  ≤ 10 MB each) and skips its own `no-pay-yet-*.html/.json` verdict
+  packets so they are never re-ingested as papers. Box upload uses
+  `upload/files/content` through the gateway (Box's upload host;
+  list/download use `2.0/...`), attributes part before the file part —
+  verified live 31 Dec 2026: sample papers uploaded to the Box root,
+  synced back, verdict packet saved back and confirmed in the listing,
+  `/api/evidence` `mode: live`, `last_box_call.ok: true`. Any gateway
+  error still appears verbatim in `last_box_call`.
 
 ## Files
 
 ```
-app.py                          whole service (UI, API, Box client, geometry, checks)
+app.py                          whole service (UI, API, Box client, geometry, checks, Last Price haggle module)
 start.sh                        service entry point (executable)
 DEMO_SCRIPT.md                  60-second demo, overlap first, tamper flip
 X_POST.md                       X post draft tagging @flydotio (placeholders)
 FORM_ANSWERS.md                 Hack-mas form answers (placeholders)
-tests/test_app.py               37 stdlib unittest tests
+tests/test_app.py               60 stdlib unittest tests
 samples/box-demo/               seeded bundles as files, ready for a Box folder
 samples/clean-plot-bundle.csv   a clean plot that stamps PAPERS IN ORDER
 state.json                      created at runtime

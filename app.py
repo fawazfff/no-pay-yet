@@ -22,6 +22,14 @@ each other and against your archive. It cannot search the state Lands
 Registry. A clean stamp means "papers in order, now do the registry
 search with a lawyer and your own surveyor" — never "safe to buy".
 
+Integrated Last Price market module: before paying, haggle the seeded
+plot's asking price with Mama Last Price and lock an agreed price with
+the DEAL button. The agreed price is shown beside the verdict and
+carried in the verdict packet JSON as agreed_price — price vs papers,
+side by side, because a good price never overrides a DO NOT PAY stamp.
+Haggling is a clearly labelled typed demo fallback in this build;
+voice haggling runs through the Deepgram connector when it is live.
+
 Python standard library only. One service, port 8080 by default.
 Modes: live (BOX_CONNECTION_ID set) or clearly labelled seeded demo.
 """
@@ -35,7 +43,10 @@ import io
 import json
 import os
 import re
+import math
+import struct
 import threading
+import zlib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,9 +56,22 @@ from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 15 * 1024 * 1024
+MAX_PAPERS = 500
+MAX_RECORDS_PER_FILE = 200
+MAX_COORDS = 200
+MAX_HAGGLE_TEXT = 2000
+MAX_REPORTS = 50
 MAX_BOX_FILE = 10 * 1024 * 1024
 TEXT_EXTS = {".txt", ".md", ".csv", ".json"}
 SYNC_EXTS = TEXT_EXTS | {".pdf", ".png", ".jpg", ".jpeg"}
+
+
+def is_verdict_packet_name(name):
+    """Our own stamped verdicts live beside the papers in Box; a later
+    sync must not re-ingest the packet JSON as a bogus paper."""
+    name = os.path.basename(str(name or "")).lower()
+    return name.startswith("no-pay-yet-") and \
+        os.path.splitext(name)[1] in (".html", ".json")
 
 # Papers a buyer should see before money moves. Title can be any one of
 # TITLE_TYPES; survey + deed are always required; family land also needs
@@ -120,9 +144,19 @@ def sha256_hex(data: bytes) -> str:
 class Config:
     def __init__(self, env=None):
         env = os.environ if env is None else env
-        self.port = int(env.get("PORT", "8080"))
+        try:
+            self.port = int(env.get("PORT", "8080"))
+            if not 1 <= self.port <= 65535:
+                raise ValueError
+        except (TypeError, ValueError):
+            self.port = 8080
         self.host = env.get("HOST", "0.0.0.0")
         self.box_connection_id = (env.get("BOX_CONNECTION_ID") or "").strip()
+        # A placeholder left in the service env is not a connection.
+        if any(tok in self.box_connection_id.lower() for tok in
+               ("{{", "}}", "replace", "placeholder", "your-", "xxx",
+                "<", ">")):
+            self.box_connection_id = ""
         self.gateway_base = (env.get("GATEWAY_BASE")
                              or "http://sprite.internal/v1/gateway/box").rstrip("/")
         self.box_folder_id = (env.get("BOX_FOLDER_ID") or "0").strip() or "0"
@@ -145,24 +179,29 @@ class Config:
 # --------------------------------------------------------------------------
 
 _TYPE_ALIASES = [
+    (r"family consent|consent of.*family", "family_consent"),
     (r"c\.?\s*of\s*o|certificate of occupancy", "c_of_o"),
     (r"governor'?s consent", "governor_consent"),
     (r"gazette|excision", "gazette"),
     (r"allocation", "allocation_letter"),
     (r"survey", "survey_plan"),
     (r"deed", "deed_of_assignment"),
-    (r"family consent|consent of.*family", "family_consent"),
     (r"receipt", "purchase_receipt"),
     (r"\bid\b|identity|nin|passport|driver", "seller_id"),
 ]
 
 
 def doc_type_from(text, filename=""):
-    hay = f"{text or ''} {filename or ''}".lower()
+    hay = f"{text or ''} {filename or ''}".lower().replace("\ufeff", "")
     # An explicit "Document: ..." line wins over words in the body.
-    m = re.search(r"document(?:\s*type)?\s*[:\-]\s*(.+)", hay)
+    m = re.search(r"document(?:\s*type)?\s*[:\-]\s*([^;\n]+)", hay)
     scopes = [m.group(1)] if m else []
-    scopes += [os.path.basename(filename or "").lower(), hay[:400]]
+    scopes.append(os.path.basename(filename or "").lower())
+    # Then the opening lines only, one at a time: a receipt that merely
+    # mentions a deed further down is still a receipt.
+    scopes += [ln.strip().lower() for ln in
+               str(text or "").replace("\ufeff", "").splitlines()[:5]
+               if ln.strip()]
     for scope in scopes:
         for pattern, dtype in _TYPE_ALIASES:
             if re.search(pattern, scope):
@@ -179,81 +218,204 @@ def _labelled(lines, labels):
     return None
 
 
-_COORD_RE = re.compile(r"\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)")
+_COORD_RE = re.compile(
+    r"\(\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*,\s*"
+    r"([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*\)")
+_BARE_PAIR_RE = re.compile(
+    r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*"
+    r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))")
+
+
+def _clean_coords(pts):
+    out = []
+    for x, y in pts[:MAX_COORDS]:
+        if not (math.isfinite(x) and math.isfinite(y)):
+            continue
+        if abs(x) > 1e7 or abs(y) > 1e7:
+            continue
+        if not out or out[-1] != (x, y):
+            out.append((x, y))
+    if len(out) > 3 and out[0] == out[-1]:
+        out.pop()
+    if len(out) < 3:
+        return []
+    # Latitude/longitude beacons (small fractional degrees, tiny span)
+    # are converted to local metres so area/overlap mean something.
+    xs = [c[0] for c in out]
+    ys = [c[1] for c in out]
+    if (all(abs(x) <= 180 for x in xs) and all(abs(y) <= 90 for y in ys)
+            and max(xs) - min(xs) < 2 and max(ys) - min(ys) < 2
+            and any(x != int(x) or y != int(y) for x, y in out)
+            and max(max(xs) - min(xs), max(ys) - min(ys)) < 0.5):
+        lat0 = sum(ys) / len(ys)
+        kx = 111320.0 * max(0.2, math.cos(math.radians(lat0)))
+        out = [((x - xs[0]) * kx, (y - ys[0]) * 110540.0) for x, y in out]
+    return out
 
 
 def parse_coordinates(text):
-    """Beacon coordinates in metres on a local grid: (0,0) (30,0) ..."""
+    """Beacon coordinates: (0,0) (30,0) ... or a labelled bare list
+    0,0; 30,0; 30,20. Metres on a local grid, or lat/lng degrees."""
     if not text:
         return []
-    # Prefer a labelled coordinates/beacons line; fall back to whole text.
-    for line in str(text).splitlines():
+    text = str(text).replace("\ufeff", "")
+    for line in text.splitlines():
         if re.search(r"coordinate|beacon|boundary", line, re.I):
-            pts = [(float(x), float(y)) for x, y in _COORD_RE.findall(line)]
+            pts = [(float(x), float(y))
+                   for x, y in _COORD_RE.findall(line)]
+            if len(pts) < 3:
+                pts = [(float(x), float(y))
+                       for x, y in _BARE_PAIR_RE.findall(line)]
+            pts = _clean_coords(pts)
             if len(pts) >= 3:
                 return pts
-    pts = [(float(x), float(y)) for x, y in _COORD_RE.findall(str(text))]
-    return pts if len(pts) >= 3 else []
+    return _clean_coords([(float(x), float(y))
+                          for x, y in _COORD_RE.findall(text)])
 
 
 def _amount(raw):
+    """A money/area amount as written on Nigerian papers: 'NGN
+    38,000,000', '38 million', '600 sqm', '1 plot (600 sqm)',
+    '60x100ft', '0.06 hectares'. Never concatenates separate numbers."""
     if raw is None:
         return None
-    cleaned = re.sub(r"[^0-9.]", "", str(raw).replace(",", ""))
+    text = str(raw).strip().lower().replace("\ufeff", "")
+    if not text or len(text) > 200:
+        return None
     try:
-        return str(Decimal(cleaned).quantize(Decimal("0.01"))) if cleaned else None
-    except (InvalidOperation, ValueError):
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:x|by)\s*(\d+(?:\.\d+)?)"
+                      r"\s*(ft|feet|m|metres?|meters?)\b", text)
+        if m:
+            area = float(m.group(1)) * float(m.group(2))
+            if m.group(3) in ("ft", "feet"):
+                area *= 0.092903
+            return str(Decimal(str(area)).quantize(Decimal("0.01")))
+        m = re.search(r"([\d,]+(?:\.\d+)?)\s*(?:sqm|sq\.?\s*m|"
+                      r"square\s*metres?)\b", text)
+        if m:
+            return str(Decimal(m.group(1).replace(",", ""))
+                       .quantize(Decimal("0.01")))
+        m = re.search(r"([\d,]+(?:\.\d+)?)\s*(hectares?|ha|acres?)\b",
+                      text)
+        if m:
+            factor = 10000 if m.group(2).startswith(("hect", "ha")) \
+                else 4046.86
+            return str(Decimal(str(float(m.group(1).replace(",", ""))
+                                   * factor)).quantize(Decimal("0.01")))
+        m = re.search(r"([\d,]+(?:\.\d+)?)\s*(million|billion|"
+                      r"thousand|m|k)\b", text)
+        if m and (m.group(2) in ("million", "billion", "thousand")
+                  or float(m.group(1).replace(",", "")) < 10000):
+            factor = {"million": 1_000_000, "m": 1_000_000,
+                      "billion": 1_000_000_000, "thousand": 1_000,
+                      "k": 1_000}[m.group(2)]
+            return str(Decimal(str(float(m.group(1).replace(",", ""))
+                                   * factor)).quantize(Decimal("0.01")))
+        m = re.search(r"\d[\d,]*(?:\.\d+)?", text)
+        if not m or len(m.group(0)) > 18:
+            return None
+        return str(Decimal(m.group(0).replace(",", ""))
+                   .quantize(Decimal("0.01")))
+    except (InvalidOperation, ValueError, OverflowError):
         return None
 
 
 def _date(raw):
     if not raw:
         return None
-    raw = str(raw).strip()
+    raw = str(raw).strip().strip(" .")
+    raw = re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1", raw, flags=re.I)
     for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y",
-                "%d %B %Y", "%B %d, %Y"):
+                "%d %B %Y", "%B %d, %Y", "%B %d %Y", "%d/%m/%y",
+                "%d-%m-%y", "%Y/%m/%d"):
         try:
             return datetime.strptime(raw, fmt).date().isoformat()
         except ValueError:
             continue
     m = re.search(r"\d{4}-\d{2}-\d{2}", raw)
-    return m.group(0) if m else None
+    if m:
+        try:
+            return datetime.strptime(m.group(0), "%Y-%m-%d") \
+                .date().isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+def normalize_plot_id(raw, fallback="unknown-plot"):
+    pid = re.sub(r"\s+", " ", str(raw or "")).strip(" .")
+    return pid.upper()[:120] if pid else fallback
+
+
+def _split_signatories(raw):
+    if not raw:
+        return []
+    parts = re.split(r"[;,]|\band\b", str(raw), flags=re.I)
+    seen, out = set(), []
+    for part in parts:
+        name = part.strip(" .")
+        key = normalize_name(name)
+        if name and key and key not in seen:
+            seen.add(key)
+            out.append(name)
+    return out
 
 
 def parse_paper_text(text, filename="paper.txt"):
-    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
-    signatories_raw = _labelled(lines, [r"signatories", r"signed by",
-                                        r"family signatories"])
-    signatories = ([s.strip() for s in re.split(r"[;]", signatories_raw)
-                    if s.strip()] if signatories_raw else [])
-    area_raw = _labelled(lines, [r"area(?:\s*\(sqm\))?", r"size",
-                                 r"plot size"])
+    text = str(text or "").replace("\ufeff", "")
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    signatories = _split_signatories(_labelled(
+        lines, [r"signatories", r"signed by", r"family signatories",
+                r"signatory names?"]))
+    area_raw = _labelled(lines, [r"area(?:\s*\(sqm\))?", r"plot size",
+                                 r"size of (?:the )?plot", r"size",
+                                 r"land size"])
+    stem = os.path.splitext(os.path.basename(filename or "paper"))[0]
     return {
         "doc_type": doc_type_from(text, filename),
-        "plot_id": (_labelled(lines, [r"plot(?:\s*id)?", r"plot no\.?"])
-                    or "unknown-plot"),
-        "location": _labelled(lines, [r"location", r"address", r"area name",
-                                      r"situate(?:d)? at"]),
-        "seller": _labelled(lines, [r"seller", r"vendor", r"assignor",
-                                    r"grantor"]),
-        "buyer": _labelled(lines, [r"buyer", r"assignee", r"purchaser"]),
-        "title_holder": _labelled(lines, [r"title holder", r"holder",
-                                          r"owner", r"occupier"]),
-        "title_no": _labelled(lines, [r"title no\.?", r"c\.? of o\.? no\.?",
-                                      r"registration no\.?", r"file no\.?"]),
+        "plot_id": normalize_plot_id(
+            _labelled(lines, [r"plot(?:\s*(?:id|no\.?|number))?",
+                              r"plot name"]),
+            fallback=normalize_plot_id(stem)),
+        "location": _labelled(lines, [r"location", r"address",
+                                      r"area name", r"situate(?:d)? at",
+                                      r"property (?:at|address)"]),
+        "seller": _labelled(lines, [r"seller(?:'s)?(?:\s+name)?",
+                                    r"vendor(?:'s)?(?:\s+name)?",
+                                    r"assignor(?:'s)?(?:\s+name)?",
+                                    r"grantor(?:'s)?(?:\s+name)?"]),
+        "buyer": _labelled(lines, [r"buyer(?:'s)?(?:\s+name)?",
+                                   r"assignee(?:'s)?(?:\s+name)?",
+                                   r"purchaser(?:'s)?(?:\s+name)?"]),
+        "title_holder": _labelled(lines, [
+            r"title holder(?:'s)?(?:\s+name)?",
+            r"registered owner(?:'s)?(?:\s+name)?",
+            r"holder(?:'s)?(?:\s+name)?",
+            r"owner(?:'s)?(?:\s+name)?", r"occupier",
+            r"name of (?:the )?(?:holder|owner)"]),
+        "title_no": _labelled(lines, [
+            r"title (?:no\.?|number)", r"c\.? of o\.? (?:no\.?|number)",
+            r"certificate (?:no\.?|number)",
+            r"registration (?:no\.?|number)", r"file (?:no\.?|number)",
+            r"deed (?:no\.?|number)"]),
         "title_kind": (_labelled(lines, [r"land type", r"title type",
                                          r"tenure"]) or "").lower() or None,
-        "family_name": _labelled(lines, [r"family", r"family name"]),
+        "family_name": _labelled(lines, [r"family name", r"family"]),
         "signatories": signatories,
-        "surveyor": _labelled(lines, [r"surveyor"]),
-        "surveyor_reg": _labelled(lines, [r"surveyor reg(?:istration)?(?: no\.?)?",
-                                          r"surcon(?: no\.?)?"]),
+        "surveyor": _labelled(lines, [r"surveyor(?:'s)?(?:\s+name)?",
+                                      r"prepared by"]),
+        "surveyor_reg": _labelled(lines, [
+            r"surveyor reg(?:istration)?(?:\s*(?:no\.?|number))?",
+            r"surcon(?:\s*reg(?:istration)?)?(?:\s*(?:no\.?|number))?",
+            r"reg(?:istration)? (?:no\.?|number)"]),
         "coordinates": parse_coordinates(text),
         "claimed_area_sqm": _amount(area_raw),
-        "price_ngn": _amount(_labelled(lines, [r"price", r"amount",
-                                               r"consideration"])),
-        "doc_date": _date(_labelled(lines, [r"date", r"issued",
-                                            r"dated", r"executed"])),
+        "price_ngn": _amount(_labelled(lines, [
+            r"price", r"purchase price", r"amount", r"consideration",
+            r"sum of"])),
+        "doc_date": _date(_labelled(lines, [
+            r"date of execution", r"date of issue", r"date",
+            r"issued(?: on)?", r"dated", r"executed(?: on)?"])),
     }
 
 
@@ -275,7 +437,7 @@ def _record_to_paper(row, filename):
         dtype = doc_type_from(dtype, filename)
     return {
         "doc_type": dtype,
-        "plot_id": _field(row, "plot_id", "plot") or "unknown-plot",
+        "plot_id": normalize_plot_id(_field(row, "plot_id", "plot")),
         "location": _field(row, "location", "address"),
         "seller": _field(row, "seller", "vendor", "assignor"),
         "buyer": _field(row, "buyer", "assignee"),
@@ -283,7 +445,7 @@ def _record_to_paper(row, filename):
         "title_no": _field(row, "title_no", "registration_no"),
         "title_kind": (_field(row, "title_kind", "land_type") or "").lower() or None,
         "family_name": _field(row, "family_name", "family"),
-        "signatories": [s.strip() for s in sig_raw.split(";") if s.strip()],
+        "signatories": _split_signatories(sig_raw),
         "surveyor": _field(row, "surveyor"),
         "surveyor_reg": _field(row, "surveyor_reg", "surcon"),
         "coordinates": parse_coordinates(coords_raw),
@@ -294,32 +456,49 @@ def _record_to_paper(row, filename):
 
 
 def extract_papers(filename, data: bytes):
-    ext = os.path.splitext(filename or "")[1].lower()
+    """Papers in one file. Each paper carries _paper_sha256: for a
+    single-paper file that is the file hash; for a CSV/JSON bundle it
+    is the hash of that one record, so a multi-plot bundle does not
+    make every plot look like it recycled the same file."""
+    filename = str(filename or "paper.txt")
+    ext = os.path.splitext(filename)[1].lower()
+    file_digest = sha256_hex(data)
     if ext not in TEXT_EXTS:
-        # Photo/PDF: hashed evidence only, fields unknown until typed in.
-        stem = os.path.splitext(os.path.basename(filename or "paper"))[0]
+        stem = os.path.splitext(os.path.basename(filename))[0]
         return [{"doc_type": doc_type_from("", filename),
-                 "plot_id": stem or "unknown-plot", "location": None,
+                 "plot_id": normalize_plot_id(stem), "location": None,
                  "seller": None, "buyer": None, "title_holder": None,
                  "title_no": None, "title_kind": None, "family_name": None,
                  "signatories": [], "surveyor": None, "surveyor_reg": None,
                  "coordinates": [], "claimed_area_sqm": None,
-                 "price_ngn": None, "doc_date": None}]
-    text = data.decode("utf-8", errors="replace")
+                 "price_ngn": None, "doc_date": None,
+                 "_paper_sha256": file_digest}]
+    text = data.decode("utf-8-sig", errors="replace")
+    papers = None
     if ext == ".csv":
         reader = csv.DictReader(io.StringIO(text))
-        rows = [r for r in reader if any((v or "").strip() for v in r.values()
-                                         if isinstance(v, str))]
+        if reader.fieldnames:
+            reader.fieldnames = [str(f or "").replace("\ufeff", "")
+                                 .strip() for f in reader.fieldnames]
+        rows = [r for r in reader
+                if any(isinstance(v, str) and v.strip()
+                       for v in r.values())][:MAX_RECORDS_PER_FILE]
         if rows and reader.fieldnames and (
                 {"plot_id", "plot", "doc_type", "document", "seller"}
                 & {str(f).strip().lower() for f in reader.fieldnames}):
-            return [_record_to_paper(r, filename) for r in rows]
-        return [parse_paper_text(text, filename)]
-    if ext == ".json":
+            papers = []
+            for row in rows:
+                paper = _record_to_paper(row, filename)
+                canonical = json.dumps(
+                    {str(k): v for k, v in row.items() if k},
+                    sort_keys=True, ensure_ascii=False, default=str)
+                paper["_paper_sha256"] = sha256_hex(canonical.encode())
+                papers.append(paper)
+    elif ext == ".json":
         try:
             parsed = json.loads(text)
         except ValueError:
-            return [parse_paper_text(text, filename)]
+            parsed = None
         if isinstance(parsed, dict):
             for key in ("papers", "documents", "records"):
                 if isinstance(parsed.get(key), list):
@@ -328,10 +507,23 @@ def extract_papers(filename, data: bytes):
             else:
                 parsed = [parsed]
         if isinstance(parsed, list) and parsed:
-            return [_record_to_paper(e, filename) if isinstance(e, dict)
-                    else parse_paper_text(str(e), filename) for e in parsed]
-        return [parse_paper_text(text, filename)]
-    return [parse_paper_text(text, filename)]
+            papers = []
+            for entry in parsed[:MAX_RECORDS_PER_FILE]:
+                if isinstance(entry, dict):
+                    paper = _record_to_paper(entry, filename)
+                    canonical = json.dumps(entry, sort_keys=True,
+                                           ensure_ascii=False,
+                                           default=str)
+                else:
+                    paper = parse_paper_text(str(entry), filename)
+                    canonical = str(entry)
+                paper["_paper_sha256"] = sha256_hex(canonical.encode())
+                papers.append(paper)
+    if papers is None:
+        paper = parse_paper_text(text, filename)
+        paper["_paper_sha256"] = file_digest
+        papers = [paper]
+    return papers
 
 
 # --------------------------------------------------------------------------
@@ -345,6 +537,34 @@ def polygon_area(pts):
     for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
         total += x1 * y2 - x2 * y1
     return abs(total) / 2.0
+
+
+def _segments_cross(p1, p2, p3, p4):
+    def orient(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    d1, d2 = orient(p3, p4, p1), orient(p3, p4, p2)
+    d3, d4 = orient(p1, p2, p3), orient(p1, p2, p4)
+    return ((d1 > 0) != (d2 > 0)) and ((d3 > 0) != (d4 > 0)) \
+        and d1 and d2 and d3 and d4
+
+
+def polygon_is_valid(pts):
+    """A survey must draw real ground: at least 3 distinct beacons,
+    non-zero area, and edges that do not cross (no bow-tie plots)."""
+    if len(pts) < 3 or len(set(map(tuple, pts))) < 3:
+        return False
+    if polygon_area(pts) <= 0.5:
+        return False
+    n = len(pts)
+    if n <= 64:  # crossing check is O(n^2); beacons are few in practice
+        for i in range(n):
+            for j in range(i + 2, n):
+                if i == 0 and j == n - 1:
+                    continue
+                if _segments_cross(pts[i], pts[(i + 1) % n],
+                                   pts[j], pts[(j + 1) % n]):
+                    return False
+    return True
 
 
 def _is_convex(pts):
@@ -446,16 +666,46 @@ def normalize_name(name):
                                       str(name or "").lower())).strip()
 
 
+_TITLES = {"mr", "mrs", "miss", "ms", "dr", "chief", "alhaji", "alhaja",
+           "engr", "barrister", "hon", "pastor", "imam", "prince",
+           "princess", "otunba", "oba", "the", "and", "of"}
+_GENERIC_NAME_TOKENS = _TITLES | {"family", "estate", "company", "limited",
+                                  "ltd", "sons", "brothers", "properties",
+                                  "ventures", "unknown", "none"}
+
+
+def _name_tokens(name):
+    return [t for t in normalize_name(name).split() if t not in _TITLES]
+
+
 def names_chain(a, b):
-    """Same person on two papers? Exact, or one contains the other's
-    full set of name parts (middle names come and go on Nigerian papers)."""
-    na, nb = normalize_name(a), normalize_name(b)
-    if not na or not nb:
+    """Same person on two papers? Titles are ignored, middle names may
+    come and go, and an initial matches its full name. A lone generic
+    word ('Family') never chains to a real name."""
+    ta, tb = _name_tokens(a), _name_tokens(b)
+    if not ta or not tb:
         return None
-    if na == nb:
+    if ta == tb:
         return True
-    pa, pb = set(na.split()), set(nb.split())
-    return pa <= pb or pb <= pa
+    if len(ta) == 1 and ta[0] in _GENERIC_NAME_TOKENS:
+        return False
+    if len(tb) == 1 and tb[0] in _GENERIC_NAME_TOKENS:
+        return False
+    small, big = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    used = set()
+    for tok in small:
+        match = None
+        for i, other in enumerate(big):
+            if i in used:
+                continue
+            if tok == other or (len(tok) == 1 and other.startswith(tok)) \
+                    or (len(other) == 1 and tok.startswith(other)):
+                match = i
+                break
+        if match is None:
+            return False
+        used.add(match)
+    return True
 
 
 def _sorted_papers(papers):
@@ -492,23 +742,35 @@ def group_plots(papers):
 
 
 def plot_summary(plot_id, papers):
+    papers = _sorted_papers(papers)
     survey = next((p for p in papers if p["doc_type"] == "survey_plan"
                    and p["coordinates"]), None)
     coords = survey["coordinates"] if survey else []
-    first = lambda key: next((p[key] for p in papers if p.get(key)), None)
+    deed = next((p for p in papers
+                 if p["doc_type"] == "deed_of_assignment"), None)
+    title = next((p for p in papers if p["doc_type"] in TITLE_TYPES),
+                 None)
+    receipt = next((p for p in papers
+                    if p["doc_type"] == "purchase_receipt"), None)
+
+    def pick(key, *preferred):
+        for paper in preferred:
+            if paper and paper.get(key):
+                return paper[key]
+        return next((p[key] for p in papers if p.get(key)), None)
     return {
         "plot_id": plot_id,
-        "location": first("location"),
-        "seller": first("seller"),
-        "buyer": first("buyer"),
-        "title_holder": first("title_holder"),
-        "title_no": first("title_no"),
-        "title_kind": first("title_kind"),
-        "family_name": first("family_name"),
-        "price_ngn": first("price_ngn"),
+        "location": pick("location", survey, title, deed),
+        "seller": pick("seller", deed, receipt),
+        "buyer": pick("buyer", deed, receipt),
+        "title_holder": pick("title_holder", title),
+        "title_no": pick("title_no", title),
+        "title_kind": pick("title_kind", title),
+        "family_name": pick("family_name", title),
+        "price_ngn": pick("price_ngn", deed, receipt),
         "coordinates": [list(c) for c in coords],
         "computed_area_sqm": round(polygon_area(coords), 1) if coords else None,
-        "claimed_area_sqm": first("claimed_area_sqm"),
+        "claimed_area_sqm": pick("claimed_area_sqm", survey),
         "doc_types": sorted({p["doc_type"] for p in papers}),
         "paper_count": len(papers),
     }
@@ -519,6 +781,8 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
 
     Deterministic gate: pure function of the papers. Any fired
     GATE_RULES entry stamps DO NOT PAY; nothing can override that.
+    Every survey, deed and title paper in the bundle is checked, so a
+    second clean-looking paper cannot hide a bad first one.
     """
     mine = _sorted_papers([p for p in papers if p["plot_id"] == plot_id])
     summary = plot_summary(plot_id, mine)
@@ -530,84 +794,134 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
         if rule_id not in rules_fired:
             rules_fired.append(rule_id)
     types = {p["doc_type"] for p in mine}
+    surveys = [p for p in mine if p["doc_type"] == "survey_plan"]
+    deeds = [p for p in mine if p["doc_type"] == "deed_of_assignment"]
+    titles = [p for p in mine if p["doc_type"] in TITLE_TYPES]
+    valid_surveys = [p for p in surveys
+                     if polygon_is_valid([tuple(c) for c in
+                                          p["coordinates"]])]
 
-    if "survey_plan" not in types:
+    if not surveys:
         flag("missing_survey", "No survey plan in the bundle. Without beacon "
                     "coordinates nobody can say which ground is being sold.")
-    elif not summary["coordinates"]:
+    elif not any(p["coordinates"] for p in surveys):
         flag("missing_survey", "Survey plan has no readable beacon coordinates, so "
                     "the plot cannot be drawn or compared.")
-    if "deed_of_assignment" not in types:
+    elif not valid_surveys:
+        flag("missing_survey", "Survey coordinates do not draw a real plot: "
+                    "the beacons are in a line, repeat, or cross over "
+                    "themselves, so the ground cannot be compared.")
+    elif len(valid_surveys) < len([p for p in surveys if p["coordinates"]]):
+        flag("missing_survey", "One survey plan in the bundle has beacon "
+                    "coordinates that do not draw a real plot. Every "
+                    "survey in the file has to describe real ground.")
+    if not deeds:
         flag("missing_deed", "No deed of assignment in the bundle.")
-    if not (types & TITLE_TYPES):
+    if not titles:
         flag("missing_title", "No title paper at all: no C of O, Governor's Consent, "
                     "gazette or allocation letter.")
-    is_family = (summary["title_kind"] and "family" in summary["title_kind"]) \
-        or bool(summary["family_name"])
+    # Family land is decided by the title paper, not by a stray consent.
+    is_family = False
+    for title in titles:
+        kind = (title.get("title_kind") or "").lower()
+        fam = normalize_name(title.get("family_name"))
+        if ("family" in kind and "non" not in kind
+                and "not family" not in kind) or \
+                (fam and fam not in ("none", "no", "na", "n a")):
+            is_family = True
     if is_family:
-        consent = next((p for p in mine
-                        if p["doc_type"] == "family_consent"), None)
-        if not consent:
+        consents = [p for p in mine if p["doc_type"] == "family_consent"]
+        best = max((len(_split_signatories("; ".join(
+            p.get("signatories") or []))) for p in consents), default=0)
+        if not consents:
             flag("missing_family_consent", "This is family land but there is no written family "
                         "consent. One relative cannot sell family land alone.")
-        elif len(consent["signatories"]) < 2:
-            flag("missing_family_consent", "Family consent carries fewer than two signatories. "
-                        "The head of family and principal members should sign.")
+        elif best < 2:
+            flag("missing_family_consent", "Family consent carries fewer than two "
+                        "different signatories. The head of family and "
+                        "principal members should sign.")
 
-    # Name chain: who holds title vs who is selling to you.
-    deed = next((p for p in mine if p["doc_type"] == "deed_of_assignment"), None)
-    title_paper = next((p for p in mine if p["doc_type"] in TITLE_TYPES), None)
-    holder = (title_paper or {}).get("title_holder") or summary["title_holder"]
-    seller = (deed or {}).get("seller") or summary["seller"]
-    if holder and seller and names_chain(holder, seller) is False:
-        flag("name_chain_break", f"Names do not chain: title is held by {holder}, but "
-                    f"the deed seller is {seller}. Ask for the paper that "
-                    f"connects them before any money moves.")
-    if deed and title_paper and deed.get("doc_date") and \
-            title_paper.get("doc_date") and \
-            deed["doc_date"] < title_paper["doc_date"]:
-        flag("deed_before_title", f"Deed is dated {deed['doc_date']}, before the title "
-                    f"paper dated {title_paper['doc_date']}. Papers out of "
-                    f"order usually means papers made up later.")
+    # Name chain: every deed seller against every title holder.
+    for deed in deeds:
+        for title in titles:
+            holder, seller = title.get("title_holder"), deed.get("seller")
+            if holder and seller and names_chain(holder, seller) is False:
+                flag("name_chain_break", f"Names do not chain: title is held by {holder}, but "
+                            f"the deed seller is {seller}. Ask for the paper that "
+                            f"connects them before any money moves.")
+            if deed.get("doc_date") and title.get("doc_date") and \
+                    deed["doc_date"] < title["doc_date"]:
+                flag("deed_before_title", f"Deed is dated {deed['doc_date']}, before the title "
+                            f"paper dated {title['doc_date']}. Papers out of "
+                            f"order usually means papers made up later.")
 
-    # Claimed size vs the ground the coordinates actually describe.
-    if summary["computed_area_sqm"] and summary["claimed_area_sqm"]:
-        claimed = float(summary["claimed_area_sqm"])
-        computed = summary["computed_area_sqm"]
-        if claimed and abs(claimed - computed) / claimed > 0.10:
-            flag("area_mismatch", f"Size does not match the survey: papers claim "
-                        f"{claimed:,.0f} sqm, the beacon coordinates draw "
-                        f"{computed:,.0f} sqm.")
+    # Claimed size vs the ground each survey actually describes.
+    for survey in valid_surveys:
+        computed = polygon_area([tuple(c) for c in survey["coordinates"]])
+        claimed_raw = survey.get("claimed_area_sqm") or \
+            summary["claimed_area_sqm"]
+        if claimed_raw:
+            try:
+                claimed = float(claimed_raw)
+            except (TypeError, ValueError):
+                claimed = 0
+            if claimed and math.isfinite(claimed) and \
+                    abs(claimed - computed) / claimed > 0.10:
+                flag("area_mismatch", f"Size does not match the survey: papers claim "
+                            f"{claimed:,.0f} sqm, the beacon coordinates draw "
+                            f"{computed:,.0f} sqm.")
 
-    # Archive checks: the reason Box matters. Every other plot file ever
-    # checked is compared, not just this seller's bundle.
+    # Archive checks: every other plot file ever checked is compared,
+    # survey against survey, not just the first paper of each.
     others = group_plots([p for p in all_papers if p["plot_id"] != plot_id])
     overlaps = []
+    my_title_nos = {normalize_name(t["title_no"]) for t in titles
+                    if t.get("title_no")}
     for other_id, other_papers in sorted(others.items()):
         other = plot_summary(other_id, other_papers)
-        if summary["coordinates"] and other["coordinates"]:
-            shared = overlap_area([tuple(c) for c in summary["coordinates"]],
-                                  [tuple(c) for c in other["coordinates"]])
-            own = summary["computed_area_sqm"] or 0
-            if shared > 0.5 and own:
-                pct = round(100 * shared / own)
-                overlaps.append({"plot_id": other_id,
-                                 "location": other["location"],
-                                 "overlap_sqm": round(shared, 1),
-                                 "overlap_pct_of_this_plot": pct})
-                if pct >= 1:
-                    flag(
-                        "archive_overlap",
-                        f"This plot sits on ground already in your archive: "
-                        f"{shared:,.0f} sqm ({pct}% of this plot) overlaps "
-                        f"{other_id}"
-                        f"{' at ' + other['location'] if other['location'] else ''}. "
-                        f"Same ground, second seller — that is a double sale "
-                        f"until proven otherwise.")
-        if summary["title_no"] and other["title_no"] and \
-                normalize_name(summary["title_no"]) == \
-                normalize_name(other["title_no"]):
-            flag("duplicate_title_no", f"Title number {summary['title_no']} already "
+        best = None
+        for survey in valid_surveys:
+            mine_pts = [tuple(c) for c in survey["coordinates"]]
+            own = polygon_area(mine_pts)
+            for other_survey in other_papers:
+                if other_survey["doc_type"] != "survey_plan" or \
+                        not polygon_is_valid(
+                            [tuple(c) for c in
+                             other_survey["coordinates"]]):
+                    continue
+                shared = overlap_area(
+                    mine_pts,
+                    [tuple(c) for c in other_survey["coordinates"]])
+                if shared > 0.5 and own and \
+                        (best is None or shared / own > best[0] / best[1]):
+                    best = (shared, own)
+        if best:
+            shared, own = best
+            pct_exact = 100 * shared / own
+            pct = round(pct_exact) if pct_exact >= 1 else \
+                round(pct_exact, 1)
+            overlaps.append({"plot_id": other_id,
+                             "location": other["location"],
+                             "overlap_sqm": round(shared, 1),
+                             "overlap_pct_of_this_plot": pct})
+            if pct_exact >= 1:
+                flag(
+                    "archive_overlap",
+                    f"This plot sits on ground already in your archive: "
+                    f"{shared:,.0f} sqm ({pct}% of this plot) overlaps "
+                    f"{other_id}"
+                    f"{' at ' + other['location'] if other['location'] else ''}. "
+                    f"Same ground, second seller — that is a double sale "
+                    f"until proven otherwise.")
+        other_title_nos = {normalize_name(p["title_no"])
+                           for p in other_papers
+                           if p["doc_type"] in TITLE_TYPES
+                           and p.get("title_no")}
+        dup = my_title_nos & other_title_nos
+        if dup:
+            shown = next(t["title_no"] for t in titles
+                         if normalize_name(t.get("title_no")) in dup)
+            flag("duplicate_title_no", f"Title number {shown} already "
                         f"appears in your archive on {other_id}. One title "
                         f"cannot cover two different plots.")
     my_hashes = {p["source_sha256"] for p in mine}
@@ -621,13 +935,26 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     if "seller_id" not in types:
         warn.append("No seller ID in the bundle. See the original and "
                     "match the name to the deed yourself.")
+    else:
+        id_names = [p["seller"] for p in mine
+                    if p["doc_type"] == "seller_id" and p.get("seller")]
+        deed_sellers = [d["seller"] for d in deeds if d.get("seller")]
+        if id_names and deed_sellers and not any(
+                names_chain(i, d) for i in id_names for d in deed_sellers):
+            warn.append("Seller ID name does not match the deed seller. "
+                        "Match the original ID to the deed yourself "
+                        "before paying.")
     if "purchase_receipt" not in types:
         warn.append("No purchase receipt yet — normal before payment, but "
                     "do not pay without one being issued.")
-    survey = next((p for p in mine if p["doc_type"] == "survey_plan"), None)
-    if survey and not survey.get("surveyor_reg"):
+    if surveys and not any(p.get("surveyor_reg") for p in surveys):
         warn.append("Survey plan names no registered surveyor number. "
                     "Your own surveyor should chart this plot anyway.")
+    elif surveys and not any(re.search(r"\d", p.get("surveyor_reg") or "")
+                             for p in surveys):
+        warn.append("Surveyor registration on the plan carries no "
+                    "number. Your own surveyor should chart this "
+                    "plot anyway.")
     if not summary["price_ngn"]:
         warn.append("No price on the papers. Get the full price, including "
                     "development and documentation fees, in writing.")
@@ -638,6 +965,7 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
         stamp = "CHECK FIRST"
     else:
         stamp = "PAPERS IN ORDER"
+    fingerprint = papers_fingerprint(all_papers)
     return {
         "plot": summary,
         "stamp": stamp,
@@ -653,11 +981,11 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
             "override_available": False,
             "rules_fired": rules_fired,
             "rules": list(GATE_RULES),
-            "papers_fingerprint": papers_fingerprint(all_papers),
+            "papers_fingerprint": fingerprint,
             "verdict_fingerprint": sha256_hex(json.dumps({
                 "plot_id": plot_id, "stamp": stamp, "hard_flags": hard,
                 "warnings": warn, "overlaps": overlaps,
-                "papers_fingerprint": papers_fingerprint(all_papers),
+                "papers_fingerprint": fingerprint,
             }, sort_keys=True, ensure_ascii=False).encode()),
         },
         "next_step": ("Do not transfer anything. Put these flags to the "
@@ -671,6 +999,369 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
                      "source_origin", "box_file_id", "doc_date")}
                    for p in mine],
     }
+
+
+# --------------------------------------------------------------------------
+# Last Price market module (adapted from the shared haggle engine in
+# haggle-auntie/haggle.py, trimmed to the land sale and embedded here so
+# this repo stays self-contained). Deterministic, no network, no model.
+#
+# The floor rule lives in code, not in a prompt: Mama Last Price has a
+# secret floor for the seeded plot and every price the engine sets passes
+# through _guard_last_price(), so no argument, offer or plea — however
+# good — can take the price below it. The floor value is server-side
+# only: it is never stored in state and never included in any view,
+# verdict, packet or evidence payload sent to the client.
+#
+# Input honesty: this build takes typed arguments, labelled in the UI as
+# a demo fallback. Voice haggling runs through the Deepgram connector
+# when it is live; until then nothing here claims to be voice.
+# --------------------------------------------------------------------------
+
+LAST_PRICE_PLOT_ID = "SANGOTEDO-12"
+LAST_PRICE_ASKING = 38_000_000  # seeded deed price for SANGOTEDO-12
+_LAST_PRICE_FLOOR = 29_500_000  # server-side only, never sent to client
+LAST_PRICE_INPUT_MODE = "typed demo fallback"
+LAST_PRICE_VOICE_NOTE = ("Voice haggling runs through the Deepgram "
+                         "connector when it is live; until then the "
+                         "typed box is the labelled demo fallback.")
+
+# category -> (points, patterns, Mama's acknowledgement)
+_LAST_PRICE_ARGUMENTS = [
+    ("papers_risk", 28,
+     [r"overlap", r"double sale", r"family consent", r"no consent",
+      r"name.{0,20}chain", r"title holder", r"survey", r"\bpapers?\b",
+      r"\bdeed\b", r"registry", r"omo onile", r"risk"],
+     "you don look the papers well"),
+    ("competitor", 22,
+     [r"other plot", r"another (plot|seller|land)", r"cheaper (elsewhere|there)",
+      r"next (plot|street)", r"market price", r"competitor",
+      r"they (sell|dey sell) (it )?(for|at)"],
+     "you don check other plot"),
+    ("cash_ready", 20,
+     [r"cash (is )?ready", r"pay (today|now)", r"transfer today",
+      r"money (is )?ready", r"full payment", r"i get the money"],
+     "your money ready"),
+    ("regular", 18,
+     [r"regular customer", r"\bregular\b", r"loyal", r"referral",
+      r"bought .{0,20}before", r"my family buy", r"your customer"],
+     "my regular customer"),
+    ("bulk", 15,
+     [r"two plots", r"buy (two|three|\d+)", r"another buyer",
+      r"bring .{0,20}buyer", r"\bbulk\b"],
+     "you wan bring more business"),
+    ("pity", 12,
+     [r"\babeg\b", r"student", r"no money", r"i no get", r"\bbroke\b",
+      r"please", r"children|pikin", r"salary never", r"help me",
+      r"for god", r"first land"],
+     "you don beg me well"),
+    ("quality", 12,
+     [r"no road|bad road", r"no water", r"no light", r"waterlog",
+      r"swamp", r"too far", r"no fence", r"\bbush\b", r"no development"],
+     "you talk true about the area"),
+    ("complaint", 5,
+     [r"too cost", r"too expensive", r"price (high|too much)",
+      r"cost too much", r"e cost", r"too much"],
+     "price pain you"),
+]
+
+_LAST_PRICE_GREETING = [r"\bauntie\b", r"\bmama\b",
+                        r"good (morning|afternoon|evening)", r"\bma\b"]
+_LAST_PRICE_WALK_AWAY = [r"i (will|go|dey) (go|leave|waka)", r"forget it",
+                         r"i dey waka", r"make i go", r"i'?ll walk",
+                         r"last chance", r"or i (go|leave)"]
+_LAST_PRICE_RUDE = [r"\bstupid\b", r"\bthief\b", r"you dey craze",
+                    r"\bfool\b", r"shut up", r"\b419\b", r"\bscammer\b"]
+_LAST_PRICE_DEAL = [r"\bdeal\b", r"agreed|i agree", r"i go buy am",
+                    r"take am", r"i go take", r"\bsold\b",
+                    r"make we do am", r"i accept", r"i gree"]
+_LAST_PRICE_NO_DEAL = [r"\bno deal\b", r"not (a |the )?deal",
+                       r"don'?t agree", r"do not agree", r"no agree",
+                       r"i no gree", r"not agreed", r"no be deal",
+                       r"never (agree|deal)", r"not sold", r"no accept"]
+
+
+def _guard_last_price(current, proposed):
+    """The code-guarded floor. The ONLY way a haggle price is ever set:
+    a haggle can hold or drop the price, never raise it, and never —
+    for any argument, offer, threat or plea — go below Mama's floor."""
+    return max(_LAST_PRICE_FLOOR, min(current, int(proposed)))
+
+
+def _naira(amount):
+    return f"₦{int(amount):,}"
+
+
+def new_last_price_state():
+    """Fresh haggle for the seeded plot. No floor in here: state is
+    persisted and views are built from it, so the floor stays a
+    server-side constant only."""
+    return {
+        "plot_id": LAST_PRICE_PLOT_ID,
+        "asking_price": LAST_PRICE_ASKING,
+        "current_price": LAST_PRICE_ASKING,
+        "agreed_price": None,
+        "status": "haggling",  # haggling | deal | closed
+        "round": 0,
+        "patience": 100,
+        "used_categories": {},
+        "reply": (f"Welcome, my customer! Na Mama Last Price be this. "
+                  f"The {LAST_PRICE_PLOT_ID} plot na "
+                  f"{_naira(LAST_PRICE_ASKING)}. Talk to me — if your "
+                  f"argument sweet, price go drop. But hear me well: "
+                  f"even if we agree price, check the papers stamp "
+                  f"before you pay anybody."),
+        "history": [],
+    }
+
+
+def last_price_view(state):
+    """Client-safe copy of the haggle. Deliberately no floor field and
+    no floor value; the client only ever sees asking/current/agreed."""
+    return {
+        "module": "Last Price market module",
+        "present": True,
+        "seller_name": "Mama Last Price",
+        "plot_id": state["plot_id"],
+        "asking_price": state["asking_price"],
+        "current_price": state["current_price"],
+        "agreed_price": state["agreed_price"],
+        "status": state["status"],
+        "round": state["round"],
+        "patience": state["patience"],
+        "saved_vs_asking": (state["asking_price"] - state["agreed_price"]
+                            if state["agreed_price"] else 0),
+        "reply": state["reply"],
+        "history": [dict(h) for h in state["history"][-20:]],
+        "input_mode": LAST_PRICE_INPUT_MODE,
+        "voice_note": LAST_PRICE_VOICE_NOTE,
+    }
+
+
+def _lp_hits(patterns, text):
+    return any(re.search(p, text) for p in patterns)
+
+
+def extract_land_offer(text):
+    """A naira amount the buyer named: '30 million', '₦30,000,000',
+    '30000000'. Returns None when no plausible land offer is named."""
+    t = (text or "").lower()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:million|m)\b", t)
+    if m:
+        return int(float(m.group(1)) * 1_000_000)
+    words = {"ten": 10, "fifteen": 15, "twenty": 20, "twenty five": 25,
+             "twenty-five": 25, "thirty": 30, "thirty five": 35,
+             "thirty-five": 35, "forty": 40, "fifty": 50}
+    for word, value in words.items():
+        if re.search(rf"\b{word}\s+million\b", t):
+            return value * 1_000_000
+    m = re.search(r"(?:₦|ngn\s*)?(\d{1,3}(?:,\d{3})+|\d{7,9})\b", t)
+    if m:
+        try:
+            return int(m.group(1).replace(",", ""))
+        except ValueError:
+            return None
+    return None
+
+
+def _score_land_argument(text, state):
+    """(score, reasons, categories); repeats earn diminishing returns."""
+    t = text.lower()
+    score, reasons, cats = 0, [], []
+    if _lp_hits(_LAST_PRICE_GREETING, t):
+        score += 5
+        reasons.append("respectful greeting (+5)")
+        cats.append("greeting")
+    for cat, points, patterns, _ack in _LAST_PRICE_ARGUMENTS:
+        if _lp_hits(patterns, t):
+            used = state["used_categories"].get(cat, 0)
+            pts = points if used == 0 else (points // 2 if used == 1 else 0)
+            score += pts
+            cats.append(cat)
+            reasons.append(f"{cat} argument (+{pts})"
+                           + (" — Mama don hear am before" if used else ""))
+    return score, reasons, cats
+
+
+def _round50k(n):
+    return int(round(n / 50_000.0) * 50_000)
+
+
+def _lp_result(state, ok, reply, previous, drop, score, reasons, text=""):
+    return {
+        "ok": ok,
+        "transcript": text,
+        "reply": reply,
+        "previous_price": previous,
+        "price": state["current_price"],
+        "current_price": state["current_price"],
+        "asking_price": state["asking_price"],
+        "agreed_price": state["agreed_price"],
+        "drop": drop,
+        "score": score,
+        "reasons": reasons,
+        "patience": state["patience"],
+        "round": state["round"],
+        "status": state["status"],
+        "plot_id": state["plot_id"],
+        "last_price": last_price_view(state),
+    }
+
+
+def _close_last_price_deal(state, previous, text):
+    state["status"] = "deal"
+    state["agreed_price"] = state["current_price"]
+    saved = state["asking_price"] - state["agreed_price"]
+    reply = (f"Deal! Agreed price na {_naira(state['agreed_price'])} for "
+             f"{state['plot_id']}"
+             + (f", you save {_naira(saved)} from asking" if saved else "")
+             + ". I don lock am. But no pay yet o — agreed price no be "
+               "clean papers. Check the stamp beside this price first.")
+    state["reply"] = reply
+    state["history"].append({"round": state["round"], "said": text,
+                              "reply": reply,
+                              "price": state["current_price"], "drop": 0})
+    state["history"] = state["history"][-50:]
+    return _lp_result(state, True, reply, previous, 0, 0,
+                      ["deal accepted"], text)
+
+
+def haggle_last_price(state, text):
+    """Mutate the haggle state one typed round. Returns a JSON-ready
+    result; the floor never appears in it."""
+    text = str(text or "").strip()[:MAX_HAGGLE_TEXT]
+    if not text:
+        return {"ok": False, "error": "Say something to Mama first.",
+                "status": state["status"],
+                "last_price": last_price_view(state)}
+    if state["status"] != "haggling":
+        return {"ok": False,
+                "error": ("This haggle is finished. The agreed price is "
+                          "locked." if state["status"] == "deal" else
+                          "Mama has closed this haggle. Start again."),
+                "status": state["status"],
+                "agreed_price": state["agreed_price"],
+                "last_price": last_price_view(state)}
+
+    t = text.lower()
+    previous = state["current_price"]
+    state["round"] += 1
+
+    if _lp_hits(_LAST_PRICE_DEAL, t) and state["round"] > 1 and \
+            not _lp_hits(_LAST_PRICE_NO_DEAL, t) and \
+            not _lp_hits(_LAST_PRICE_RUDE, t):
+        return _close_last_price_deal(state, previous, text)
+
+    rude = _lp_hits(_LAST_PRICE_RUDE, t)
+    walk = _lp_hits(_LAST_PRICE_WALK_AWAY, t)
+    score, reasons, cats = _score_land_argument(text, state)
+    offer = extract_land_offer(t)
+
+    patience_delta = -8
+    if "greeting" in cats:
+        patience_delta += 5
+    if rude:
+        patience_delta -= 30
+        score = 0
+        reasons = ["rude talk — Mama no like am"]
+    if walk:
+        patience_delta -= 18
+        score += 15
+        reasons.append("walk-away threat (+15, but patience drops fast)")
+
+    margin = state["current_price"] - _LAST_PRICE_FLOOR
+    if rude or score < 8 or margin <= 0:
+        drop = 0
+    elif score >= 35:
+        drop = _round50k(margin * 0.55)
+    elif score >= 25:
+        drop = _round50k(margin * 0.40)
+    elif score >= 15:
+        drop = _round50k(margin * 0.25)
+    else:
+        drop = _round50k(margin * 0.12)
+
+    if offer is not None and not rude:
+        if offer < _LAST_PRICE_FLOOR * 0.7:
+            patience_delta -= 15
+            drop = 0
+            reasons.append(f"offer of {_naira(offer)} is an insult — no drop")
+        elif offer < state["current_price"]:
+            target = max(_LAST_PRICE_FLOOR, offer)
+            meet = _round50k((state["current_price"] - target) * 0.7)
+            drop = max(drop, meet)
+            reasons.append(f"you named {_naira(offer)} — Mama meets "
+                           f"you part-way")
+
+    # A real drop that lands within ₦250k of the floor snaps to it:
+    # that is Mama's last price, not another round of small change.
+    if drop > 0 and 0 < margin - drop <= 250_000:
+        drop = margin
+    state["current_price"] = _guard_last_price(
+        state["current_price"], state["current_price"] - drop)
+    actual_drop = previous - state["current_price"]
+    state["patience"] = max(0, min(100, state["patience"] + patience_delta))
+    for c in cats:
+        if c != "greeting":
+            state["used_categories"][c] = \
+                state["used_categories"].get(c, 0) + 1
+
+    if state["patience"] <= 0:
+        state["status"] = "closed"
+        reply = ("Ah ah! You don waste my time finish. This haggle don "
+                 "close, no agreed price. Start again with better talk "
+                 "— and still check the papers before any payment.")
+    elif rude:
+        reply = (f"Mind your mouth! Price still be "
+                 f"{_naira(state['current_price'])}. Talk well, I fit listen.")
+    elif actual_drop == 0 and score >= 8 and \
+            state["current_price"] <= _LAST_PRICE_FLOOR:
+        reply = ("Your talk sweet, but I no fit go lower than the price "
+                 "wey dey show. Press DEAL if you wan lock am — then "
+                 "check the papers stamp before you pay.")
+    elif actual_drop > 0:
+        acks = [ack for cat, _, _, ack in _LAST_PRICE_ARGUMENTS
+                if cat in cats]
+        lead = "Ah, " + ", ".join(acks[:2]) + "! " if acks else \
+            "Hmm, you talk well. "
+        reply = (f"{lead}Because of you, I don drop am from "
+                 f"{_naira(previous)} to {_naira(state['current_price'])}. "
+                 f"You go press DEAL lock am, abi you still wan haggle?")
+    else:
+        reply = (f"That talk no move me at all. Na "
+                 f"{_naira(state['current_price'])} still. Tell me why I "
+                 f"go drop am — papers get risk? Other plot cheaper? "
+                 f"Your cash ready?")
+
+    state["reply"] = reply
+    state["history"].append({"round": state["round"], "said": text,
+                              "reply": reply,
+                              "price": state["current_price"],
+                              "drop": actual_drop, "score": score})
+    state["history"] = state["history"][-50:]
+    return _lp_result(state, True, reply, previous, actual_drop, score,
+                      reasons, text)
+
+
+def accept_last_price_deal(state):
+    """DEAL button: lock the current price as the agreed price.
+    Idempotent once locked, so a double tap cannot change the price."""
+    if state["status"] == "deal":
+        result = _lp_result(state, True, state["reply"],
+                            state["current_price"], 0, 0,
+                            ["deal already locked"], "(pressed DEAL)")
+        result["already_locked"] = True
+        return result
+    if state["status"] != "haggling":
+        return {"ok": False,
+                "error": "Mama has closed this haggle. Start again "
+                         "before pressing DEAL.",
+                "status": state["status"],
+                "agreed_price": state["agreed_price"],
+                "last_price": last_price_view(state)}
+    state["round"] += 1
+    return _close_last_price_deal(state, state["current_price"],
+                                  "(pressed DEAL)")
 
 
 # --------------------------------------------------------------------------
@@ -742,7 +1433,7 @@ class BoxClient:
         folder_id = folder_id or self.config.box_folder_id
         query = urllib.parse.urlencode({
             "fields": "id,name,type,size,sha1,created_at,modified_at,extension",
-            "limit": "100"})
+            "limit": "1000"})
         _, body = self.request(
             "GET",
             f"2.0/folders/{urllib.parse.quote(str(folder_id))}/items?{query}")
@@ -770,8 +1461,11 @@ class BoxClient:
             data, b"\r\n",
             f"--{boundary}--\r\n".encode(),
         ])
+        # Box uploads go to the upload host, which the Sprites gateway
+        # routes as upload/files/content (verified live 2026-12-31:
+        # 201); list/download stay on 2.0/... . Attributes part first.
         _, resp_body = self.request(
-            "POST", "2.0/files/content", data=body,
+            "POST", "upload/files/content", data=body,
             content_type=f"multipart/form-data; boundary={boundary}")
         try:
             return json.loads(resp_body.decode("utf-8"))
@@ -864,8 +1558,10 @@ class Store:
         self.config = config
         self.lock = threading.Lock()
         self.state = {"papers": [], "reports": {}, "last_box_call": None,
-                      "seeded": False}
+                      "seeded": False,
+                      "last_price": new_last_price_state()}
         self._load()
+        self._sanitize()
         if not self.state["papers"] and not config.live:
             self.seed()
 
@@ -878,6 +1574,85 @@ class Store:
         except (OSError, ValueError):
             pass
 
+    def _sanitize(self):
+        """A corrupt or hand-edited state file must never wedge the
+        app: keep only well-formed papers/reports/haggle fields."""
+        papers = []
+        for paper in self.state.get("papers") or []:
+            if not isinstance(paper, dict) or \
+                    not paper.get("plot_id") or \
+                    paper.get("doc_type") not in DOC_TYPES:
+                continue
+            paper = dict(paper)
+            paper["plot_id"] = normalize_plot_id(paper["plot_id"])
+            coords = []
+            for c in paper.get("coordinates") or []:
+                if isinstance(c, (list, tuple)) and len(c) == 2 and \
+                        all(isinstance(n, (int, float)) and
+                            not isinstance(n, bool) and
+                            math.isfinite(n) for n in c):
+                    coords.append([float(c[0]), float(c[1])])
+            paper["coordinates"] = coords[:MAX_COORDS]
+            if not isinstance(paper.get("signatories"), list):
+                paper["signatories"] = []
+            paper["signatories"] = [str(x) for x in
+                                    paper["signatories"]][:20]
+            for key in ("location", "seller", "buyer", "title_holder",
+                        "title_no", "title_kind", "family_name",
+                        "surveyor", "surveyor_reg", "claimed_area_sqm",
+                        "price_ngn", "doc_date", "source_name",
+                        "source_sha256", "source_origin", "box_file_id",
+                        "added_at", "id"):
+                if paper.get(key) is not None and \
+                        not isinstance(paper[key], str):
+                    paper[key] = str(paper[key])
+            paper.setdefault("id", "pap-" + sha256_hex(json.dumps(
+                paper, sort_keys=True, default=str).encode())[:12])
+            paper.setdefault("source_name", "paper")
+            paper.setdefault("source_sha256", sha256_hex(
+                paper["id"].encode()))
+            paper.setdefault("source_origin", "upload")
+            papers.append(paper)
+        self.state["papers"] = papers[:MAX_PAPERS]
+        reports = self.state.get("reports")
+        self.state["reports"] = {
+            k: v for k, v in reports.items()
+            if isinstance(v, dict) and isinstance(v.get("verdict"), dict)
+        } if isinstance(reports, dict) else {}
+        if not isinstance(self.state.get("last_box_call"), (dict, type(None))):
+            self.state["last_box_call"] = None
+        saved = self.state.get("last_price")
+        merged = new_last_price_state()
+        if isinstance(saved, dict):
+            merged.update({k: v for k, v in saved.items()
+                           if k in merged})
+        for key in ("asking_price", "current_price", "round", "patience"):
+            if not isinstance(merged.get(key), (int, float)) or \
+                    isinstance(merged.get(key), bool):
+                merged[key] = new_last_price_state()[key]
+        if merged.get("agreed_price") is not None and \
+                not isinstance(merged["agreed_price"], (int, float)):
+            merged["agreed_price"] = None
+        if merged.get("status") not in ("haggling", "deal", "closed"):
+            merged["status"] = "haggling"
+            merged["agreed_price"] = None
+        if not isinstance(merged.get("history"), list):
+            merged["history"] = []
+        merged["history"] = [h for h in merged["history"]
+                             if isinstance(h, dict)][-50:]
+        if not isinstance(merged.get("used_categories"), dict):
+            merged["used_categories"] = {}
+        if not isinstance(merged.get("reply"), str):
+            merged["reply"] = new_last_price_state()["reply"]
+        merged["plot_id"] = LAST_PRICE_PLOT_ID
+        merged["asking_price"] = LAST_PRICE_ASKING
+        merged["current_price"] = _guard_last_price(
+            LAST_PRICE_ASKING, int(merged["current_price"]))
+        if merged["agreed_price"] is not None:
+            merged["agreed_price"] = _guard_last_price(
+                LAST_PRICE_ASKING, int(merged["agreed_price"]))
+        self.state["last_price"] = merged
+
     def save(self):
         path = self.config.state_path
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -887,11 +1662,15 @@ class Store:
         os.replace(tmp, path)
 
     def ingest(self, filename, data: bytes, origin, box_file_id=None):
+        filename = str(filename or "paper.txt")[:200]
         fields_list = extract_papers(filename, data)
-        digest = sha256_hex(data)
+        file_digest = sha256_hex(data)
         created, out = 0, []
         with self.lock:
             for fields in fields_list:
+                if len(self.state["papers"]) >= MAX_PAPERS:
+                    break
+                digest = fields.pop("_paper_sha256", file_digest)
                 paper_id = "pap-" + sha256_hex(
                     f"{digest}|{fields['plot_id']}|{fields['doc_type']}"
                     .encode())[:12]
@@ -906,6 +1685,7 @@ class Store:
                     "coordinates": [list(c) for c in fields["coordinates"]],
                     "source_name": os.path.basename(filename or "paper"),
                     "source_sha256": digest,
+                    "source_file_sha256": file_digest,
                     "source_size": len(data),
                     "source_origin": origin,
                     "box_file_id": box_file_id,
@@ -925,16 +1705,82 @@ class Store:
             self.state["seeded"] = True
             self.save()
 
+    def reset_demo(self):
+        """Seeded-demo reset: back to the fictional archive, fresh
+        haggle, no leftover reports. Never available in live mode."""
+        with self.lock:
+            self.state = {"papers": [], "reports": {},
+                          "last_box_call": None, "seeded": False,
+                          "last_price": new_last_price_state()}
+            self.save()
+        self.seed()
+        return self.plots()
+
     def record_box_call(self, last_call):
         with self.lock:
             self.state["last_box_call"] = last_call
             self.save()
 
+    # -- Last Price market module: haggle state persists in state.json
+    # alongside the papers, so an agreed price survives sleeps. The
+    # floor is a server-side constant and is never persisted or sent.
+
+    def last_price_view(self):
+        return last_price_view(self.state["last_price"])
+
+    def haggle(self, text):
+        with self.lock:
+            result = haggle_last_price(self.state["last_price"], text)
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def haggle_deal(self):
+        with self.lock:
+            result = accept_last_price_deal(self.state["last_price"])
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def haggle_reset(self):
+        with self.lock:
+            self.state["last_price"] = new_last_price_state()
+            self.save()
+            return self.last_price_view()
+
     def verdict(self, plot_id):
+        plot_id = normalize_plot_id(plot_id, fallback="")
         papers = list(self.state["papers"])
         if plot_id not in group_plots(papers):
             return None
-        return check_plot(plot_id, papers, papers, mode=self.config.mode)
+        verdict = check_plot(plot_id, papers, papers,
+                             mode=self.config.mode)
+        # Price vs papers, side by side: the Last Price state rides on
+        # every verdict, and the agreed price is attached only to the
+        # plot it was haggled for. It never changes the stamp.
+        view = self.last_price_view()
+        verdict["last_price"] = view
+        if view["plot_id"] == plot_id:
+            verdict["agreed_price"] = view["agreed_price"]
+            verdict["asking_price"] = view["asking_price"]
+            if view["agreed_price"]:
+                verdict["price_vs_papers"] = (
+                    f"Agreed price {_naira(view['agreed_price'])} locked "
+                    f"with Mama Last Price (asking "
+                    f"{_naira(view['asking_price'])}), but the papers "
+                    f"stamp {verdict['stamp']}. A good price does not "
+                    f"fix bad papers — do not pay on price alone.")
+            else:
+                verdict["price_vs_papers"] = (
+                    f"Asking {_naira(view['asking_price'])}; no agreed "
+                    f"Last Price locked yet. Whatever price you agree, "
+                    f"the papers stamp {verdict['stamp']} decides "
+                    f"whether money moves.")
+        else:
+            verdict["agreed_price"] = None
+            verdict["asking_price"] = None
+            verdict["price_vs_papers"] = None
+        return verdict
 
     def plots(self):
         papers = list(self.state["papers"])
@@ -962,6 +1808,7 @@ class Store:
         seller, delete a paper, or add a family consent, and watch the
         stamp flip live. Returns before/after verdicts.
         """
+        plot_id = normalize_plot_id(plot_id, fallback="")
         papers = list(self.state["papers"])
         if plot_id not in group_plots(papers):
             return None
@@ -972,6 +1819,9 @@ class Store:
 
         coords = changes.get("coordinates")
         action = changes.get("action")
+        if action is not None and action not in (
+                "move_onto_archive", "move_clear"):
+            raise ValueError(f"unknown tamper action {action!r}")
         if action in ("move_onto_archive", "move_clear") and not coords:
             survey = next((p for p in mine
                            if p["doc_type"] == "survey_plan"
@@ -997,12 +1847,15 @@ class Store:
                 coords = [[x + dx, y + dy]
                           for x, y in survey["coordinates"]]
         if coords is not None:
-            if (not isinstance(coords, list) or len(coords) < 3 or
+            if (not isinstance(coords, list) or
+                    not 3 <= len(coords) <= MAX_COORDS or
                     any(not isinstance(c, (list, tuple)) or len(c) != 2 or
-                        not all(isinstance(n, (int, float))
+                        not all(isinstance(n, (int, float)) and
+                                not isinstance(n, bool) and
+                                math.isfinite(n) and abs(n) <= 1e7
                                 for n in c) for c in coords)):
-                raise ValueError("coordinates must be at least 3 [x, y] "
-                                 "number pairs")
+                raise ValueError("coordinates must be 3 to 200 [x, y] "
+                                 "finite number pairs")
             survey = next((p for p in mine
                            if p["doc_type"] == "survey_plan"), None)
             if survey is None:
@@ -1014,6 +1867,9 @@ class Store:
                                       for x, y in survey["coordinates"]))
 
         seller = changes.get("seller")
+        if seller is not None and not isinstance(seller, str):
+            raise ValueError("seller must be a name")
+        seller = (seller or "").strip()[:200]
         if seller:
             deed = next((p for p in mine
                          if p["doc_type"] == "deed_of_assignment"), None)
@@ -1021,7 +1877,7 @@ class Store:
                 raise ValueError("this plot has no deed to tamper")
             applied.append(f"deed seller changed from "
                            f"{deed.get('seller') or 'unnamed'} to {seller}")
-            deed["seller"] = str(seller)
+            deed["seller"] = seller
 
         remove = changes.get("remove_doc_type")
         if remove:
@@ -1035,7 +1891,7 @@ class Store:
             tampered = kept
             applied.append(f"{remove.replace('_', ' ')} paper deleted")
 
-        if changes.get("add_family_consent"):
+        if changes.get("add_family_consent") is True:
             template = {k: None for k in (
                 "location", "seller", "buyer", "title_holder", "title_no",
                 "title_kind", "family_name", "surveyor", "surveyor_reg",
@@ -1091,6 +1947,12 @@ class Store:
             "app": "No Pay Yet",
             "mode": self.config.mode,
             "buyer": self.config.buyer_name or None,
+            # DO NOT PAY packet: agreed Last Price beside the verdict,
+            # so whoever reads the packet sees price vs papers together.
+            "agreed_price": verdict.get("agreed_price"),
+            "asking_price": verdict.get("asking_price"),
+            "price_vs_papers": verdict.get("price_vs_papers"),
+            "last_price": verdict.get("last_price"),
             "verdict": verdict,
             "box_uploads": [],
         }
@@ -1098,6 +1960,9 @@ class Store:
         report["report_sha256"] = sha256_hex(canonical.encode())
         with self.lock:
             self.state["reports"][report["report_id"]] = report
+            while len(self.state["reports"]) > MAX_REPORTS:
+                self.state["reports"].pop(
+                    next(iter(self.state["reports"])))
             self.save()
         return report
 
@@ -1128,10 +1993,29 @@ def render_report_html(report):
               f"{_esc(REGISTRY_DISCLAIMER)}</p>")
     price = (f"₦{Decimal(plot['price_ngn']):,.0f}"
              if plot.get("price_ngn") else "not on papers")
+    agreed = report.get("agreed_price", v.get("agreed_price"))
+    price_vs_papers = report.get("price_vs_papers") or \
+        v.get("price_vs_papers")
+    agreed_block = ""
+    if agreed:
+        agreed_block = (
+            f"<p><strong>Price vs papers:</strong> agreed price "
+            f"{_esc(_naira(agreed))} locked with Mama Last Price — "
+            f"shown beside the stamp because an agreed price never "
+            f"overrides it. {_esc(price_vs_papers or '')}</p>")
+    elif price_vs_papers:
+        agreed_block = (f"<p><strong>Price vs papers:</strong> "
+                        f"{_esc(price_vs_papers)}</p>")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}</title>
+<meta name="description" content="Stamped land-papers verdict for {_esc(plot['plot_id'])}: {_esc(v['stamp'])}. Not registry-verified.">
+<meta name="theme-color" content="#14532d">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:title" content="No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}">
+<meta property="og:description" content="Price vs papers, side by side. Nothing here is registry-verified.">
+<meta property="og:image" content="/og.png">
 <style>
  body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
  color:#17211b;max-width:780px;margin:0 auto;padding:24px 18px 48px;
@@ -1157,8 +2041,13 @@ seller {_esc(plot.get('seller') or 'not named')} · price {_esc(price)} ·
 drawn size {_esc(plot.get('computed_area_sqm') or '—')} sqm</p>
 {seeded}
 <div class="stamp {stamp_class}">{_esc(v['stamp'])}</div>
+{agreed_block}
 <p><strong>Next step:</strong> {_esc(v['next_step'])}</p>
 <button onclick="window.print()">Print / save as PDF</button>
+<p><a href="/verdict?plot={_esc(plot['plot_id'])}">Back to verdict</a> ·
+<a href="/">Map</a> · <a href="/papers?plot={_esc(plot['plot_id'])}">Papers</a> ·
+<a href="/haggle?plot={_esc(plot['plot_id'])}">Haggle</a> ·
+<a href="/evidence">Evidence</a></p>
 <h2>Why</h2><ul>{flags}</ul>
 <h2>Warnings</h2><ul>{warns}</ul>
 <h2>Papers checked</h2>
@@ -1175,255 +2064,672 @@ registered surveyor, and a lawyer — before payment, not after.</p>
 
 
 # --------------------------------------------------------------------------
-# Web UI: clean white, phone-first, modelled on a real-estate app home
-# screen (see README design reference). Survey map is the hero, the
+# Web UI: a real multi-page site (Home/Map, Papers, Haggle, Verdict,
+# Evidence), clean white and phone-first, modelled on a real-estate app
+# home screen (see README design reference). Survey map is the hero, the
 # verdict card overlaps it like a featured listing, papers are detail
-# rows, Map/Papers/Verdict bottom navigation. CSS/SVG only, no images.
+# rows, bottom navigation on phones. CSS/SVG only, no external assets.
 # --------------------------------------------------------------------------
 
-INDEX_HTML = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No Pay Yet — check the land papers before you pay</title>
-<style>
+LOGO_SVG = (
+    '<svg class="logo" viewBox="0 0 48 48" role="img" '
+    'aria-label="No Pay Yet logo">'
+    '<rect x="2" y="2" width="44" height="44" rx="11" fill="#14532d"/>'
+    '<polygon points="11,34 11,14 27,14 27,34" fill="none" '
+    'stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>'
+    '<polygon points="21,34 21,20 37,20 37,34" fill="#9b1c1c" '
+    'fill-opacity="0.85" stroke="#ffffff" stroke-width="3" '
+    'stroke-linejoin="round"/>'
+    '<circle cx="11" cy="14" r="2.6" fill="#ffffff"/>'
+    '<circle cx="37" cy="34" r="2.6" fill="#ffffff"/></svg>')
+
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
+    '<rect x="2" y="2" width="44" height="44" rx="11" fill="#14532d"/>'
+    '<polygon points="11,34 11,14 27,14 27,34" fill="none" '
+    'stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>'
+    '<polygon points="21,34 21,20 37,20 37,34" fill="#9b1c1c" '
+    'fill-opacity="0.85" stroke="#ffffff" stroke-width="3" '
+    'stroke-linejoin="round"/>'
+    '<circle cx="11" cy="14" r="2.6" fill="#ffffff"/>'
+    '<circle cx="37" cy="34" r="2.6" fill="#ffffff"/></svg>')
+
+
+def og_png():
+    """1200x630 social card drawn in code: green ground, white plot
+    outline, red overlap. No external image asset to go stale."""
+    width, height = 1200, 630
+    green, white, red, cream = (20, 83, 45), (255, 255, 255), \
+        (155, 28, 28), (243, 247, 243)
+    rows = []
+    for y in range(height):
+        row = bytearray()
+        for x in range(width):
+            px = green
+            if 180 <= x < 1020 and 110 <= y < 520:
+                px = cream
+            if 300 <= x < 760 and 190 <= y < 470:
+                px = white
+            if 560 <= x < 920 and 270 <= y < 470:
+                px = red
+            if (300 <= x < 760 and y in range(190, 206)) or \
+                    (300 <= x < 316 and 190 <= y < 470):
+                px = green
+            row += bytes(px)
+        rows.append(b"\x00" + bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height,
+                                         8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6))
+            + chunk(b"IEND", b""))
+
+
+PAGES = {
+    "/": ("map", "No Pay Yet — check the land papers before you pay",
+          "Haggle the price, then draw the plot from its survey "
+          "coordinates and stamp DO NOT PAY if it overlaps your "
+          "archive, the names do not chain, or a paper is missing."),
+    "/papers": ("papers", "Papers — No Pay Yet",
+                "Paper by paper: survey, deed, title, family consent, "
+                "seller ID and receipt. Add a seller paper and check "
+                "it against the archive."),
+    "/haggle": ("haggle", "Haggle with Mama Last Price — No Pay Yet",
+                "Argue the asking price down with Mama Last Price and "
+                "lock an agreed price with DEAL. A good price never "
+                "overrides bad papers."),
+    "/verdict": ("verdict", "Verdict — No Pay Yet",
+                 "The stamp, the reasons in plain language, the next "
+                 "step, the stamped verdict packet and the judge "
+                 "tamper test."),
+    "/evidence": ("evidence", "Evidence — No Pay Yet",
+                  "How the deterministic gate works, every rule, the "
+                  "archive label, fingerprints and what this cannot "
+                  "do. Nothing here is registry-verified."),
+}
+NAV_ITEMS = [
+    ("/", "map", "Map",
+     '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/>'
+     '<path d="M9 4v14M15 6v14"/>'),
+    ("/papers", "papers", "Papers",
+     '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>'),
+    ("/haggle", "haggle", "Price",
+     '<path d="M12 3v18M7 7.5c0-1.4 2.2-2.5 5-2.5s5 1.1 5 2.5'
+     '-2.2 2.5-5 2.5-5 1.1-5 2.5 2.2 2.5 5 2.5 5-1.1 5-2.5"/>'),
+    ("/verdict", "verdict", "Verdict",
+     '<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+    ("/evidence", "evidence", "Evidence",
+     '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
+]
+
+APP_CSS = r'''
  *{box-sizing:border-box}
  html{scroll-behavior:smooth}
- body{margin:0;padding-bottom:88px;background:#eef1ee;color:#17211b;
+ @view-transition{navigation:auto}
+ ::view-transition-old(root){animation:page-out .18s ease both}
+ ::view-transition-new(root){animation:page-in .28s ease both}
+ @keyframes page-out{to{opacity:0;transform:translateY(-6px)}}
+ @keyframes page-in{from{opacity:0;transform:translateY(10px)}}
+ body{margin:0;padding-bottom:92px;background:#eef1ee;color:#17211b;
  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
  font-size:16px;line-height:1.45}
  .app{max-width:600px;margin:0 auto;background:#fff;min-height:100vh;
  box-shadow:0 0 0 1px #dde3dd}
- header{padding:20px 20px 14px;background:#fff}
- .title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+ header{padding:18px 20px 14px;background:#fff}
+ .title-row{display:flex;align-items:center;gap:12px}
+ .logo{width:44px;height:44px;flex:0 0 auto;transition:transform .25s ease}
+ a.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#17211b}
+ a.brand:hover .logo{transform:rotate(-4deg) scale(1.05)}
  h1{margin:0;font-size:28px;line-height:1.1;letter-spacing:-.02em;font-weight:800}
- .where{font-size:13px;color:#5c6a60;white-space:nowrap}
- .pitch{margin:8px 0 0;font-size:15px;color:#33413a;max-width:34em}
+ .where{font-size:13px;color:#5c6a60;margin-left:auto;text-align:right}
+ .pitch{margin:10px 0 0;font-size:15px;color:#33413a;max-width:34em}
  #mode{font-size:12.5px;line-height:1.45;margin-top:14px;padding:10px 12px;
  border:1px solid #e5d9ae;border-radius:12px;background:#fffaf0;color:#5a4b16}
+ .top-nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+ .top-nav a{padding:7px 11px;border-radius:999px;border:1px solid #dfe5df;
+ color:#33413a;text-decoration:none;font-size:13.5px;font-weight:600;
+ transition:background .18s ease,color .18s ease,transform .18s ease}
+ .top-nav a:hover{background:#f3f7f3;transform:translateY(-1px)}
+ .top-nav a:active{transform:scale(.97)}
+ .top-nav a.active{background:#14532d;border-color:#14532d;color:#fff}
  main{padding:0 0 8px}
  section{padding:18px 20px}
- h2{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+ h2{margin:0 0 6px;font-size:21px;letter-spacing:-.01em}
  h3{margin:22px 0 6px;font-size:17px}
  .small{font-size:13px;color:#5c6a60}
- /* Search / filter bar, like a property search */
  .searchbar{background:#fff;border:1px solid #dfe5df;border-radius:16px;
  padding:12px;box-shadow:0 6px 20px rgba(23,33,27,.08);position:relative;z-index:3}
  .searchbar label{font-size:13px;font-weight:600;color:#33413a;display:block;margin:0 0 8px}
  .search-field{display:flex;align-items:center;gap:8px;border:1px solid #d7ded7;
- border-radius:12px;padding:0 12px;background:#fbfcfb}
+ border-radius:12px;padding:0 12px;background:#fbfcfb;transition:border-color .18s ease,box-shadow .18s ease}
+ .search-field:focus-within{border-color:#14532d;box-shadow:0 0 0 3px rgba(20,83,45,.15)}
  .search-field svg{flex:0 0 auto;color:#7a877e}
- .search-field input{border:0;background:transparent;padding:12px 0;width:100%;
+ .search-field input{border:0;background:transparent;padding:12px 0;width:100%;min-width:0;flex:1;
  font:inherit;font-size:15px;outline:none;color:#17211b}
- .searchbar select{margin-top:8px}
- select,textarea,input[type=text]{font:inherit;width:100%;padding:12px;
+ select,textarea,input[type=text],input[type=file]{font:inherit;width:100%;padding:12px;
  border:1px solid #d7ded7;border-radius:12px;background:#fbfcfb;color:#17211b}
+ select:focus,textarea:focus,input[type=text]:focus{outline:2px solid rgba(20,83,45,.35);outline-offset:1px}
  textarea{min-height:130px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
  label{font-size:14px;font-weight:600;display:block;margin:14px 0 6px}
- /* Hero map */
  .hero{padding:4px 0 0}
  .hero .searchbar{margin:0 20px}
- .map-wrap{margin-top:14px}
- #map{display:block;width:100%;height:auto;background:#e9efe8}
+ .map-wrap{margin-top:14px;overflow:hidden}
+ #map{display:block;width:100%;height:auto;background:#e9efe8;animation:map-in .5s ease both}
+ @keyframes map-in{from{opacity:0;transform:scale(1.015)}}
+ #map polygon{transition:fill-opacity .3s ease}
  .map-caption{margin:0;padding:12px 20px 0;font-size:13px;color:#5c6a60}
- /* Verdict card overlapping the map, like a featured listing card */
  .verdict-card{position:relative;z-index:2;margin:-34px 16px 4px;background:#fff;
  border:1px solid #e2e8e2;border-radius:20px;padding:18px;
- box-shadow:0 14px 34px rgba(23,33,27,.14)}
- #overlap-headline{font-size:16px;margin:0 0 6px;line-height:1.4}
+ box-shadow:0 14px 34px rgba(23,33,27,.14);animation:card-in .45s ease both}
+ @keyframes card-in{from{opacity:0;transform:translateY(14px)}}
+ .card{border:1px solid #e2e8e2;border-radius:20px;padding:18px;background:#fff;
+ box-shadow:0 10px 26px rgba(23,33,27,.08);animation:card-in .45s ease both}
+ #overlap-headline{font-size:16px;margin:0 0 6px;line-height:1.4;overflow-wrap:anywhere}
  .stamp{display:inline-block;font-weight:800;font-size:25px;letter-spacing:.06em;
- padding:6px 14px;border:3px solid;border-radius:10px;transform:rotate(-1.5deg);margin:10px 0 4px}
+ padding:6px 14px;border:3px solid;border-radius:10px;margin:10px 0 4px;
+ animation:stamp-in .45s cubic-bezier(.2,1.6,.4,1) both}
+ @keyframes stamp-in{0%{opacity:0;transform:rotate(-7deg) scale(1.7)}
+ 60%{opacity:1;transform:rotate(-1deg) scale(.96)}
+ 100%{opacity:1;transform:rotate(-1.5deg) scale(1)}}
  .bad{color:#9b1c1c;border-color:#9b1c1c}.warn{color:#92580a;border-color:#92580a}
  .ok{color:#14532d;border-color:#14532d}
  .detail-rows{margin:14px 0 4px;border-top:1px solid #edf0ed}
  .detail-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;
  border-bottom:1px solid #edf0ed;font-size:14.5px}
- .detail-row .k{color:#5c6a60}
- .detail-row .v{font-weight:600;text-align:right}
+ .detail-row .k{color:#5c6a60;flex:0 0 auto}
+ .detail-row .v{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
  .flags{margin:12px 0;padding-left:20px}
- .flags li{margin:7px 0}
+ .flags li{margin:7px 0;overflow-wrap:anywhere}
  .next-step{background:#f3f7f3;border-radius:12px;padding:12px 14px;margin:14px 0 0}
  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
- button{font:inherit;font-weight:600;padding:12px 16px;min-height:48px;border-radius:12px;
- border:1px solid #14532d;background:#14532d;color:#fff;cursor:pointer;flex:1 1 auto}
- button.secondary{background:#fff;color:#17211b;border-color:#cfd8cf}
- button:disabled{opacity:.45;cursor:default}
- #status{white-space:pre-wrap;font-size:14px;margin:12px 0 0}
- #status:empty{margin:0}
- /* Paper checklist as listing detail rows */
+ button,.btn{font:inherit;font-weight:600;padding:12px 16px;min-height:48px;border-radius:12px;
+ border:1px solid #14532d;background:#14532d;color:#fff;cursor:pointer;flex:1 1 auto;
+ text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;
+ transition:transform .15s ease,box-shadow .15s ease,background .15s ease,opacity .15s ease}
+ button:hover,.btn:hover{box-shadow:0 6px 16px rgba(20,83,45,.25);transform:translateY(-1px)}
+ button:active,.btn:active{transform:scale(.97)}
+ button.secondary,.btn.secondary{background:#fff;color:#17211b;border-color:#cfd8cf}
+ button:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+ :focus-visible{outline:3px solid rgba(20,83,45,.45);outline-offset:2px}
+ #status,.status{white-space:pre-wrap;font-size:14px;margin:12px 0 0;overflow-wrap:anywhere}
+ #status:empty,.status:empty{margin:0}
  .paper-row{display:flex;gap:12px;align-items:flex-start;padding:12px 0;
- border-bottom:1px solid #edf0ed}
+ border-bottom:1px solid #edf0ed;animation:page-in .35s ease both}
  .paper-row:first-child{border-top:1px solid #edf0ed;margin-top:12px}
  .paper-mark{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:flex;
  align-items:center;justify-content:center;font-size:14px;font-weight:800;margin-top:1px}
  .paper-mark.yes{background:#e3efe4;color:#14532d}
  .paper-mark.no{background:#f9e7e7;color:#9b1c1c}
  .paper-main{flex:1;min-width:0}
- .paper-name{font-weight:600;font-size:15px}
+ .paper-name{font-weight:600;font-size:15px;overflow-wrap:anywhere}
  .paper-file{font-size:12.5px;color:#5c6a60;word-break:break-all}
  .paper-state{font-size:13px;font-weight:600;white-space:nowrap;padding-top:3px}
  .paper-state.yes{color:#14532d}.paper-state.no{color:#9b1c1c}
+ .haggle-card{border:1px solid #e2e8e2;border-radius:20px;padding:18px;
+ background:#fffdf7;box-shadow:0 10px 26px rgba(23,33,27,.08);animation:card-in .45s ease both}
+ .haggle-prices{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 4px}
+ .haggle-prices .hp{flex:1 1 140px;min-width:0}
+ .haggle-prices .k{font-size:12.5px;color:#5c6a60;font-weight:600}
+ .haggle-prices .v{font-size:24px;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+ #haggle-reply{background:#f3f7f3;border-radius:12px;padding:12px 14px;
+ margin:14px 0 0;font-size:15px;overflow-wrap:anywhere}
+ .price-vs-papers{background:#fffaf0;border:1px solid #e5d9ae;border-radius:12px;
+ padding:10px 14px;margin:12px 0 0;font-size:14.5px;overflow-wrap:anywhere}
+ #haggle-deal{background:#9b1c1c;border-color:#9b1c1c;font-size:17px;letter-spacing:.04em}
+ #haggle-deal:hover{box-shadow:0 6px 16px rgba(155,28,28,.3)}
+ .meter{height:10px;border-radius:999px;background:#e9efe8;overflow:hidden;margin:8px 0 2px}
+ .meter-fill{height:100%;border-radius:999px;background:#14532d;width:100%;
+ transition:width .6s cubic-bezier(.2,.8,.3,1),background .3s ease}
+ .meter-fill.low{background:#9b1c1c}
+ .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+ .chip{flex:0 1 auto;min-height:40px;padding:8px 13px;border-radius:999px;
+ background:#fff;color:#14532d;border-color:#b9cfbc;font-size:13.5px}
+ .history{margin:14px 0 0;padding:0;list-style:none}
+ .history li{border-top:1px solid #edf0ed;padding:10px 0;font-size:14px;overflow-wrap:anywhere}
+ .history .said{font-weight:600}
  .tamper-row{display:flex;flex-direction:column;gap:10px;margin-top:14px}
- .tamper-row button{text-align:left}
- #tamper-result{white-space:pre-wrap;font-size:14.5px}
+ .tamper-row button{text-align:left;justify-content:flex-start}
+ #tamper-result{white-space:pre-wrap;font-size:14.5px;overflow-wrap:anywhere}
+ .link-cards{display:grid;gap:10px;margin-top:14px}
+ .link-card{display:block;border:1px solid #e2e8e2;border-radius:16px;padding:14px 16px;
+ text-decoration:none;color:#17211b;background:#fff;
+ transition:transform .18s ease,box-shadow .18s ease}
+ .link-card:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(23,33,27,.12)}
+ .link-card:active{transform:scale(.98)}
+ .link-card strong{display:block;font-size:16px}
+ .link-card span{font-size:13.5px;color:#5c6a60}
+ table{width:100%;border-collapse:collapse;font-size:14px}
+ th,td{text-align:left;padding:8px;border-bottom:1px solid #e2e8e2;vertical-align:top;overflow-wrap:anywhere}
+ .hash{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}
  a{color:#14532d}
- /* Minimal bottom navigation */
+ footer{padding:8px 20px 20px;font-size:13px;color:#5c6a60}
  .bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;
- max-width:600px;background:#fff;border-top:1px solid #e2e8e2;display:flex;z-index:10;
- padding-bottom:env(safe-area-inset-bottom)}
+ max-width:600px;background:rgba(255,255,255,.96);border-top:1px solid #e2e8e2;
+ display:flex;z-index:10;padding-bottom:env(safe-area-inset-bottom);
+ backdrop-filter:blur(8px)}
  .bottom-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
- padding:10px 4px 9px;color:#5c6a60;text-decoration:none;font-size:12.5px;font-weight:600}
+ padding:9px 2px 8px;color:#5c6a60;text-decoration:none;font-size:11.5px;font-weight:600;
+ transition:color .18s ease,transform .15s ease}
+ .bottom-nav a:active{transform:scale(.94)}
  .bottom-nav a.active{color:#14532d}
- .bottom-nav svg{display:block}
+ .bottom-nav a.active svg{transform:translateY(-1px) scale(1.08)}
+ .bottom-nav svg{display:block;transition:transform .2s ease}
  @media (max-width:420px){
-  h1{font-size:25px}.stamp{font-size:22px}
+  h1{font-size:24px}.stamp{font-size:21px}
   .verdict-card{margin-left:12px;margin-right:12px}
   section{padding-left:16px;padding-right:16px}
   .hero .searchbar{margin:0 16px}.map-caption{padding-left:16px;padding-right:16px}
+  .where{display:none}.paper-state{white-space:normal;text-align:right}
  }
-</style></head><body>
+ @media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;
+  scroll-behavior:auto!important}
+  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
+ }
+'''
+
+def _plot_picker(search=False):
+    search_html = ""
+    if search:
+        search_html = (
+            '<div class="search-field">'
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            'aria-hidden="true"><circle cx="11" cy="11" r="7"/>'
+            '<path d="m20 20-3.8-3.8"/></svg>'
+            '<input id="plot-search" type="text" '
+            'placeholder="Search plot, place, seller or stamp" '
+            'autocomplete="off"></div>')
+    return ('<div class="searchbar"><label for="plot">'
+            'Which plot are you checking?</label>' + search_html +
+            '<label for="plot" class="small" style="margin-top:12px">'
+            'Plot to check</label><select id="plot"></select></div>')
+
+
+def _actions():
+    return ('<div class="row">'
+            '<button id="sync" type="button">Sync papers from Box</button>'
+            '<button id="report" type="button" class="secondary">'
+            'Build stamped verdict</button>'
+            '<button id="upload" type="button" class="secondary" disabled>'
+            'Save verdict to Box</button></div>'
+            '<p id="status" role="status" aria-live="polite"></p>')
+
+
+HOME_BODY = (
+    '<div class="hero" id="map-section">' + _plot_picker(search=True) +
+    '<div class="map-wrap"><svg id="map" viewBox="0 0 100 62" role="img" '
+    'aria-label="Plot map drawn from survey beacon coordinates"></svg>'
+    '</div></div>'
+    '<div class="verdict-card" id="verdict-card">'
+    '<p id="overlap-headline">Drawing every plot from its survey '
+    'coordinates…</p><div id="verdict"></div>' + _actions() + '</div>'
+    '<p class="map-caption">Every plot in the archive, drawn to scale '
+    'from its beacon coordinates. Red ground is where two plots claim '
+    'the same land. The archive is your earlier plot files, never the '
+    'Lands Registry.</p>'
+    '<section><h2>Before money moves</h2>'
+    '<div class="link-cards">'
+    '<a class="link-card" data-plot-link href="/haggle"><strong>'
+    '1. Haggle the price</strong><span>Argue with Mama Last Price, '
+    'press DEAL to lock the agreed price.</span></a>'
+    '<a class="link-card" data-plot-link href="/papers"><strong>'
+    '2. Check the papers</strong><span>Survey, deed, title, family '
+    'consent, seller ID, receipt — and what is missing.</span></a>'
+    '<a class="link-card" data-plot-link href="/verdict"><strong>'
+    '3. Read the stamp</strong><span>DO NOT PAY, CHECK FIRST or '
+    'PAPERS IN ORDER, with reasons and the next step.</span></a>'
+    '</div></section>'
+    '<section><h2>What the stamp cannot do</h2>'
+    '<p>It compares papers against each other and your archive. It '
+    'cannot search the Lands Registry or chart beacons on the ground. '
+    'Whatever the stamp says: registry search, your own surveyor, a '
+    'lawyer — before payment.</p>'
+    '<p class="small">Judges: <a href="/evidence">evidence page</a> · '
+    '<a href="/api/evidence">/api/evidence</a> JSON.</p></section>')
+
+PAPERS_BODY = (
+    '<section><h2>Papers in this bundle</h2>'
+    '<p class="small">What the seller has handed over so far, paper by '
+    'paper. A missing paper is not a detail. It is a reason the stamp '
+    'says DO NOT PAY.</p>' + _plot_picker() +
+    '<div id="paper-checklist"></div>'
+    '<h3>Add a seller\'s paper</h3>'
+    '<p class="small">Paste one paper (survey, deed, C of O, family '
+    'consent…), choose a .txt/.csv/.json file, or drop the file into '
+    'the Box folder and sync from the map page. One paper per paste; '
+    'a CSV/JSON bundle can carry the whole file.</p>'
+    '<label for="paper-file">Paper file (optional)</label>'
+    '<input id="paper-file" type="file" accept=".txt,.md,.csv,.json">'
+    '<label for="fname">File name</label>'
+    '<input id="fname" type="text" value="new-plot-survey.txt" '
+    'maxlength="200">'
+    '<label for="paper">Paper text</label>'
+    '<textarea id="paper" placeholder="Document: Registered Survey Plan'
+    '&#10;Plot: LEKKI-4&#10;Location: Lekki, Plot 4&#10;Coordinates: '
+    '(60,0) (90,0) (90,20) (60,20)&#10;Area: 600 sqm"></textarea>'
+    '<div class="row"><button id="add" type="button">Check this paper'
+    '</button>'
+    '<button id="sample-clean" type="button" class="secondary">'
+    'Load clean LEKKI-4 sample bundle</button></div>'
+    '<p id="add-status" class="status" role="status" aria-live="polite">'
+    '</p>'
+    '<h3>Demo archive</h3>'
+    '<p class="small">The seeded demo is fictional. Resetting clears '
+    'papers you added, reports and the haggle, and restores the two '
+    'seeded plots. Live Box mode has no reset.</p>'
+    '<div class="row"><button type="button" class="secondary '
+    'reset-demo">Reset seeded demo</button></div>'
+    '<p class="status reset-status" role="status" aria-live="polite"></p>'
+    '</section>')
+
+HAGGLE_BODY = (
+    '<section id="haggle-section">'
+    '<h2>Haggle the land price with Mama Last Price before paying</h2>'
+    '<p class="small">Last Price market module, integrated: argue well '
+    'and the price drops. Press <strong>DEAL</strong> to lock the '
+    'agreed price — it is then shown beside the verdict and carried '
+    'in the DO NOT PAY packet, because price vs papers is the whole '
+    'decision. Even a sweet price does not fix a DO NOT PAY stamp.</p>'
+    '<div class="haggle-card">'
+    '<div class="haggle-prices">'
+    '<div class="hp"><div class="k">Asking price · SANGOTEDO-12</div>'
+    '<div class="v" id="haggle-asking">₦38,000,000</div></div>'
+    '<div class="hp"><div class="k" id="haggle-price-label">'
+    'Mama\'s price now</div>'
+    '<div class="v" id="haggle-price">₦38,000,000</div></div></div>'
+    '<p class="small" id="haggle-status">Haggling — no agreed price '
+    'locked yet.</p>'
+    '<div class="small">Mama\'s patience</div>'
+    '<div class="meter" role="progressbar" aria-label="Mama patience" '
+    'aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" '
+    'id="patience-meter"><div class="meter-fill" id="patience-fill">'
+    '</div></div>'
+    '<p id="haggle-reply" aria-live="polite">Welcome, my customer! '
+    'Na Mama Last Price be this. Talk to me — if your argument sweet, '
+    'price go drop.</p>'
+    '<label for="haggle-input">Your argument to Mama (typed demo '
+    'fallback)</label>'
+    '<input id="haggle-input" type="text" autocomplete="off" '
+    'maxlength="2000" placeholder="Mama abeg, the papers get overlap '
+    'risk and my cash is ready…">'
+    '<div class="chips">'
+    '<button type="button" class="chip" data-chip="Mama abeg, the '
+    'papers get overlap risk and no family consent">Papers risk</button>'
+    '<button type="button" class="chip" data-chip="Mama, another plot '
+    'cheaper elsewhere, market price no reach this">Cheaper elsewhere'
+    '</button>'
+    '<button type="button" class="chip" data-chip="Mama, my cash is '
+    'ready, full payment today if price drop">Cash ready</button>'
+    '<button type="button" class="chip" data-chip="Mama, I offer 30 '
+    'million">Offer ₦30 million</button></div>'
+    '<p class="small">Typed demo fallback: type your argument here. '
+    'Voice haggling runs through the Deepgram connector when it is '
+    'live; until then this typed box is the demo fallback, not voice.'
+    '</p>'
+    '<div class="row">'
+    '<button id="haggle-send" type="button">Talk to Mama</button>'
+    '<button id="haggle-deal" type="button">DEAL — lock agreed price'
+    '</button>'
+    '<button id="haggle-reset" type="button" class="secondary">'
+    'Start haggle again</button></div>'
+    '<p class="price-vs-papers" id="haggle-agreed" hidden></p>'
+    '<div id="haggle-verdict"></div>'
+    '<h3>Haggle so far</h3><ul class="history" id="haggle-history">'
+    '<li class="small">No rounds yet. Greet Mama and argue well.</li>'
+    '</ul></div>'
+    '<p class="small" style="margin-top:14px">Locked a price? '
+    '<a data-plot-link href="/verdict">Read the papers stamp</a> '
+    'before paying anybody.</p></section>')
+
+VERDICT_BODY = (
+    '<section><h2>The stamp</h2>'
+    '<p class="small">Deterministic gate, no model, no override: any '
+    'fired rule stamps DO NOT PAY. PAPERS IN ORDER still means do the '
+    'registry search, your own surveyor and a lawyer.</p>'
+    + _plot_picker() +
+    '<div class="card" style="margin-top:14px">'
+    '<p id="overlap-headline">Checking the archive…</p>'
+    '<div id="verdict" data-full="1"></div>' + _actions() + '</div>'
+    '<h3>Judge tamper test: change a paper, watch the stamp flip</h3>'
+    '<p class="small">Tampering runs the same deterministic gate on a '
+    'copy. The archive itself is never changed. Try it on a clean '
+    'plot: move its coordinates onto an archive plot, or put a '
+    'stranger\'s name on the deed, and PAPERS IN ORDER flips to '
+    'DO NOT PAY. On the seeded SANGOTEDO-12, use the last button to '
+    'fix all three faults at once.</p>'
+    '<div class="tamper-row">'
+    '<button id="tamper-onto" type="button" class="secondary">Tamper: '
+    'move coordinates onto archive plot</button>'
+    '<button id="tamper-seller" type="button" class="secondary">'
+    'Tamper: deed seller becomes a stranger</button>'
+    '<button id="tamper-consent" type="button" class="secondary">'
+    'Tamper: delete family consent</button>'
+    '<button id="tamper-fix" type="button" class="secondary">Tamper: '
+    'move clear + fix seller + add consent</button></div>'
+    '<label for="tamper-coords">Or type your own beacon coordinates '
+    '(metres)</label>'
+    '<input id="tamper-coords" type="text" '
+    'placeholder="(0,0) (30,0) (30,20) (0,20)">'
+    '<div class="row"><button id="tamper-custom" type="button" '
+    'class="secondary">Tamper with these coordinates</button></div>'
+    '<p id="tamper-result" aria-live="polite"></p></section>')
+
+EVIDENCE_BODY = (
+    '<section><h2>Evidence for judges</h2>'
+    '<p class="small">The same facts the JSON endpoint reports, '
+    'readable on a phone. Raw JSON: <a href="/api/evidence">'
+    '/api/evidence</a>.</p>'
+    '<div id="evidence-body"><p class="small">Loading evidence…</p>'
+    '</div>'
+    '<h3>Demo archive</h3>'
+    '<p class="small">Reset clears added papers, reports and the '
+    'haggle back to the seeded fictional archive. Live Box mode has '
+    'no reset.</p>'
+    '<div class="row"><button type="button" class="secondary '
+    'reset-demo">Reset seeded demo</button></div>'
+    '<p class="status reset-status" role="status" aria-live="polite">'
+    '</p></section>')
+
+PAGE_BODIES = {"/": HOME_BODY, "/papers": PAPERS_BODY,
+               "/haggle": HAGGLE_BODY, "/verdict": VERDICT_BODY,
+               "/evidence": EVIDENCE_BODY}
+
+
+def _base_url(host):
+    host = (host or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9.-]+(?::\d{1,5})?", host):
+        host = "no-pay-yet-cav23.sprites.app"
+    scheme = "http" if host.startswith(("localhost", "127.")) else "https"
+    return f"{scheme}://{host}"
+
+
+def render_page(path, host="", mode="seeded-demo"):
+    key, title, description = PAGES[path]
+    base = _base_url(host)
+    canonical = base + path
+    top_nav = "".join(
+        f'<a href="{href}" data-plot-link'
+        f'{" class=active aria-current=page" if item_key == key else ""}'
+        f'>{label}</a>'
+        for href, item_key, label, _icon in NAV_ITEMS)
+    bottom_nav = "".join(
+        f'<a href="{href}" data-plot-link'
+        f'{" class=active aria-current=page" if item_key == key else ""}>'
+        f'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" '
+        f'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+        f'stroke-linejoin="round" aria-hidden="true">{icon}</svg>'
+        f'{label}</a>'
+        for href, item_key, label, icon in NAV_ITEMS)
+    return f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{_esc(title)}</title>
+<meta name="description" content="{_esc(description)}">
+<link rel="canonical" href="{_esc(canonical)}">
+<meta name="theme-color" content="#14532d">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="No Pay Yet">
+<meta property="og:title" content="{_esc(title)}">
+<meta property="og:description" content="{_esc(description)}">
+<meta property="og:url" content="{_esc(canonical)}">
+<meta property="og:image" content="{_esc(base + '/og.png')}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{_esc(title)}">
+<meta name="twitter:description" content="{_esc(description)}">
+<meta name="twitter:image" content="{_esc(base + '/og.png')}">
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head><body>
 <div class="app">
 <header>
- <div class="title-row"><h1>No Pay Yet</h1><span class="where">Land papers, checked</span></div>
- <p class="pitch">Before you pay for land, drop the seller's papers into Box.
- Your agent draws the plot from the survey coordinates and stamps
+ <div class="title-row">
+  <a class="brand" href="/" data-plot-link>{LOGO_SVG}<h1>No Pay Yet</h1></a>
+  <span class="where">Land papers, checked</span>
+ </div>
+ <p class="pitch">Before you pay for land, haggle the price with Mama
+ Last Price, then drop the seller's papers into Box. Your agent draws
+ the plot from the survey coordinates and stamps
  <strong>DO NOT PAY</strong> if it sits on ground already in your archive,
- the names don't chain, or a paper is missing.</p>
- <div id="mode">SEEDED DEMO ARCHIVE: fictional sample papers, not your
- Box archive and not a Lands Registry search. Nothing here is
- registry-verified.</div>
+ the names don't chain, or a paper is missing. A good price never
+ overrides bad papers.</p>
+ <div id="mode">{_esc(archive_label(mode))}</div>
+ <nav class="top-nav" aria-label="Main">{top_nav}</nav>
 </header>
-<main>
- <div class="hero" id="map-section">
-  <div class="searchbar">
-   <label for="plot-search">Which plot are you checking?</label>
-   <div class="search-field">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-    <input id="plot-search" type="text" placeholder="Search plot, place or stamp" autocomplete="off">
-   </div>
-   <label for="plot" class="small" style="margin-top:12px">Plot to check</label>
-   <select id="plot"></select>
-  </div>
-  <div class="map-wrap">
-   <svg id="map" viewBox="0 0 100 62" role="img"
-        aria-label="Plot map drawn from survey beacon coordinates"></svg>
-  </div>
- </div>
-
- <div class="verdict-card" id="verdict-card">
-  <p id="overlap-headline">Drawing every plot from its survey coordinates…</p>
-  <div id="verdict"></div>
-  <div class="row">
-   <button id="sync">Sync papers from Box</button>
-   <button id="report" class="secondary">Build stamped verdict</button>
-   <button id="upload" class="secondary" disabled>Save verdict to Box</button>
-  </div>
-  <p id="status"></p>
- </div>
- <p class="map-caption">Every plot in the archive, drawn to scale from its
- beacon coordinates. Red ground is where two plots claim the same land.
- The archive is your earlier plot files, never the Lands Registry.</p>
-
- <section id="papers-section">
-  <h2>Papers in this bundle</h2>
-  <p class="small">What the seller has handed over so far, paper by paper.
-  A missing paper is not a detail. It is a reason the stamp says
-  DO NOT PAY.</p>
-  <div id="paper-checklist"></div>
-
-  <h3>Add a seller's paper</h3>
-  <p class="small">Paste one paper (survey, deed, C of O, family consent…)
-  or drop the file into the Box folder and sync. One paper per paste.</p>
-  <label for="fname">File name</label>
-  <input id="fname" type="text" value="new-plot-survey.txt">
-  <label for="paper">Paper text</label>
-  <textarea id="paper" placeholder="Document: Registered Survey Plan&#10;Plot: LEKKI-4&#10;Location: Lekki, Plot 4&#10;Coordinates: (60,0) (90,0) (90,20) (60,20)&#10;Area: 600 sqm"></textarea>
-  <div class="row">
-   <button id="add">Check this paper</button>
-  </div>
- </section>
-
- <section id="tamper-section">
-  <h2>Judge tamper test: change a paper, watch the stamp flip</h2>
-  <p class="small">Tampering runs the same deterministic gate on a copy.
-  The archive itself is never changed. Try it on a clean plot: move its
-  coordinates onto an archive plot, or put a stranger's name on the deed,
-  and PAPERS IN ORDER flips to DO NOT PAY. On the seeded SANGOTEDO-12,
-  use the last button to fix all three faults at once.</p>
-  <div class="tamper-row">
-   <button id="tamper-onto" class="secondary">Tamper: move coordinates onto archive plot</button>
-   <button id="tamper-seller" class="secondary">Tamper: deed seller becomes a stranger</button>
-   <button id="tamper-consent" class="secondary">Tamper: delete family consent</button>
-   <button id="tamper-fix" class="secondary">Tamper: move clear + fix seller + add consent</button>
-  </div>
-  <label for="tamper-coords">Or type your own beacon coordinates (metres)</label>
-  <input id="tamper-coords" type="text" placeholder="(0,0) (30,0) (30,20) (0,20)">
-  <div class="row">
-   <button id="tamper-custom" class="secondary">Tamper with these coordinates</button>
-  </div>
-  <p id="tamper-result"></p>
- </section>
-
- <section>
-  <h2>What the stamp cannot do</h2>
-  <p>It compares papers against each other and your archive. It cannot
-  search the Lands Registry or chart beacons on the ground. Whatever the
-  stamp says: registry search, your own surveyor, a lawyer — before
-  payment.</p>
-  <p class="small">Evidence for judges: <a href="/api/evidence">/api/evidence</a></p>
- </section>
-</main>
+<main>{PAGE_BODIES[path]}</main>
+<footer>No Pay Yet compares papers against each other and your archive.
+It never searches the Lands Registry and nothing here is
+registry-verified. Registry search, your own surveyor, a lawyer —
+before payment.</footer>
 </div>
+<nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
+<script src="/assets/app.js?v=2" defer></script>
+</body></html>'''
 
-<nav class="bottom-nav" aria-label="Main">
- <a href="#map-section" class="active" data-nav="map-section">
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>
-  Map</a>
- <a href="#papers-section" data-nav="papers-section">
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>
-  Papers</a>
- <a href="#verdict-card" data-nav="verdict-card">
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
-  Verdict</a>
-</nav>
 
-<script>
+def render_404(host=""):
+    base = _base_url(host)
+    nav = "".join(
+        f'<a class="link-card" href="{href}"><strong>{label}</strong>'
+        f'</a>' for href, _k, label, _i in NAV_ITEMS)
+    return f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found — No Pay Yet</title>
+<meta name="description" content="That page is not in the archive.">
+<meta name="theme-color" content="#14532d">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:title" content="Page not found — No Pay Yet">
+<meta property="og:image" content="{_esc(base + '/og.png')}">
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head><body><div class="app">
+<header><div class="title-row">
+<a class="brand" href="/">{LOGO_SVG}<h1>No Pay Yet</h1></a>
+<span class="where">Land papers, checked</span></div></header>
+<main><section><div class="stamp bad">DO NOT PAY</div>
+<h2 style="margin-top:14px">That page is not in the archive</h2>
+<p>The page you asked for does not exist here. Same rule as land:
+if the paper is not in the file, do not pay for it.</p>
+<div class="link-cards">{nav}</div>
+</section></main></div>
+<script src="/assets/app.js?v=2" defer></script>
+</body></html>'''
+
+
+APP_JS = r'''
 const $=id=>document.getElementById(id);
-let plots=[],currentReport=null;
+let plots=[],currentReport=null,lastPrice=null,currentVerdict=null;
+const params=new URLSearchParams(location.search);
+let selectedPlot=params.get('plot')||sessionStorage.getItem('npy-plot')||'';
+function fmtNaira(n){return '₦'+Number(n||0).toLocaleString('en-NG')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function api(path,opts){const r=await fetch(path,opts);const d=await r.json().catch(()=>({}));
+async function api(path,opts){const r=await fetch(path,opts);
+ const d=await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+function setStatus(msg){const el=$('status');if(el)el.textContent=msg}
+function syncPlotLinks(){
+ document.querySelectorAll('[data-plot-link]').forEach(a=>{
+  const url=new URL(a.getAttribute('href'),location.origin);
+  if(selectedPlot)url.searchParams.set('plot',selectedPlot);
+  a.href=url.pathname+url.search})}
+function renderHaggle(lp){
+ if(!lp)return;lastPrice=lp;
+ if(!$('haggle-price'))return;
+ $('haggle-asking').textContent=fmtNaira(lp.asking_price);
+ const locked=lp.status==='deal'&&lp.agreed_price;
+ $('haggle-price-label').textContent=locked?'Agreed price (locked)':"Mama's price now";
+ $('haggle-price').textContent=fmtNaira(locked?lp.agreed_price:lp.current_price);
+ $('haggle-status').textContent=locked
+  ?`DEAL locked at ${fmtNaira(lp.agreed_price)} — saved ${fmtNaira(lp.saved_vs_asking)} from asking. Now check the papers stamp before paying.`
+  :lp.status==='closed'
+   ?'Mama has closed this haggle. Start again with better talk.'
+   :`Haggling, round ${lp.round} — no agreed price locked yet. Argue well, then press DEAL.`;
+ if(lp.reply)$('haggle-reply').textContent=lp.reply;
+ const fill=$('patience-fill');
+ if(fill){fill.style.width=Math.max(0,Math.min(100,lp.patience))+'%';
+  fill.classList.toggle('low',lp.patience<=30);
+  $('patience-meter').setAttribute('aria-valuenow',lp.patience)}
+ const agreed=$('haggle-agreed');
+ if(agreed){if(locked){agreed.hidden=false;
+   agreed.innerHTML=`<strong>Price vs papers:</strong> agreed ${esc(fmtNaira(lp.agreed_price))} with Mama Last Price. The verdict still decides whether money moves — a good price does not fix bad papers.`}
+  else agreed.hidden=true}
+ const hist=$('haggle-history');
+ if(hist){hist.innerHTML=(lp.history&&lp.history.length)
+  ?lp.history.map(h=>`<li><span class="said">You:</span> ${esc(h.said)}<br><span class="said">Mama:</span> ${esc(h.reply)}<br><span class="small">Price after round ${esc(h.round)}: ${esc(fmtNaira(h.price))}</span></li>`).join('')
+  :'<li class="small">No rounds yet. Greet Mama and argue well.</li>'}
+ $('haggle-send').disabled=lp.status!=='haggling';
+ $('haggle-input').disabled=lp.status!=='haggling';
+ $('haggle-deal').disabled=lp.status!=='haggling';
+}
+function clipPoly(subject,clip){
+ const signed=clip.reduce((a,c,i)=>a+c[0]*clip[(i+1)%clip.length][1]-clip[(i+1)%clip.length][0]*c[1],0);
+ const cp=signed<0?[...clip].reverse():clip;
+ const inside=(p,a,b)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>=0;
+ const cross=(p,q,a,b)=>{const dx=q[0]-p[0],dy=q[1]-p[1],ex=b[0]-a[0],ey=b[1]-a[1];
+  const den=dx*ey-dy*ex;if(!den)return q;
+  const t=((a[0]-p[0])*ey-(a[1]-p[1])*ex)/den;return[p[0]+t*dx,p[1]+t*dy]};
+ let out=[...subject];
+ for(let i=0;i<cp.length;i++){const a=cp[i],b=cp[(i+1)%cp.length];
+  const inp=out;out=[];if(!inp.length)break;
+  let prev=inp[inp.length-1];
+  for(const cur of inp){
+   if(inside(cur,a,b)){if(!inside(prev,a,b))out.push(cross(prev,cur,a,b));out.push(cur)}
+   else if(inside(prev,a,b))out.push(cross(prev,cur,a,b));
+   prev=cur}}
+ return out}
 function drawMap(selected){
- const all=plots.filter(p=>p.coordinates.length);
- if(!all.length){$('map').innerHTML='';return}
+ const map=$('map');if(!map)return;
+ const all=plots.filter(p=>p.coordinates&&p.coordinates.length);
+ if(!all.length){map.innerHTML='<rect x="0" y="0" width="100" height="62" fill="#e9efe8"/><text x="50" y="32" text-anchor="middle" font-size="4" fill="#5c6a60">No survey coordinates in the archive yet</text>';return}
  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
  all.forEach(p=>p.coordinates.forEach(([x,y])=>{minx=Math.min(minx,x);miny=Math.min(miny,y);
   maxx=Math.max(maxx,x);maxy=Math.max(maxy,y)}));
- const pad=4,sx=100/(maxx-minx+pad*2),sy=62/(maxy-miny+pad*2),s=Math.min(sx,sy);
+ const pad=Math.max(4,(maxx-minx)*0.08),sx=100/(maxx-minx+pad*2),sy=62/(maxy-miny+pad*2),s=Math.min(sx,sy);
  const X=x=>((x-minx+pad)*s).toFixed(1),Y=y=>(62-(y-miny+pad)*s).toFixed(1);
- // Plain map ground: light blocks and white roads, drawn not copied.
  let svg='<rect x="0" y="0" width="100" height="62" fill="#e9efe8"/>';
  for(let gx=10;gx<100;gx+=10)svg+=`<line x1="${gx}" y1="0" x2="${gx}" y2="62" stroke="#dbe4da" stroke-width="0.35"/>`;
  for(let gy=10;gy<62;gy+=10)svg+=`<line x1="0" y1="${gy}" x2="100" y2="${gy}" stroke="#dbe4da" stroke-width="0.35"/>`;
  svg+='<path d="M0 46 C 30 40, 62 50, 100 38" fill="none" stroke="#ffffff" stroke-width="3.2"/>';
  svg+='<path d="M22 62 C 28 40, 24 18, 34 0" fill="none" stroke="#ffffff" stroke-width="2.4"/>';
- // overlap ground first, in red
  all.forEach(p=>{if(p.plot_id!==selected)return;
   (p._overlaps||[]).forEach(o=>{const q=all.find(z=>z.plot_id===o.plot_id);
    if(!q)return;
-   const ix1=Math.max(Math.min(...p.coordinates.map(c=>c[0])),Math.min(...q.coordinates.map(c=>c[0])));
-   const ix2=Math.min(Math.max(...p.coordinates.map(c=>c[0])),Math.max(...q.coordinates.map(c=>c[0])));
-   const iy1=Math.max(Math.min(...p.coordinates.map(c=>c[1])),Math.min(...q.coordinates.map(c=>c[1])));
-   const iy2=Math.min(Math.max(...p.coordinates.map(c=>c[1])),Math.max(...q.coordinates.map(c=>c[1])));
-   if(ix2>ix1&&iy2>iy1)svg+=`<rect x="${X(ix1)}" y="${Y(iy2)}" width="${((ix2-ix1)*s).toFixed(1)}" height="${((iy2-iy1)*s).toFixed(1)}" fill="#9b1c1c" opacity="0.5"/>`})});
- all.forEach(p=>{
+   const inter=clipPoly(p.coordinates,q.coordinates);
+   if(inter.length>=3)svg+=`<polygon points="${inter.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="#9b1c1c" opacity="0.55"><title>Overlap with ${esc(o.plot_id)}</title></polygon>`})});
+ all.forEach((p,idx)=>{
   const pts=p.coordinates.map(([x,y])=>X(x)+','+Y(y)).join(' ');
   const sel=p.plot_id===selected;
-  svg+=`<polygon points="${pts}" fill="${sel?'#14532d':'#8fa393'}" fill-opacity="${sel?0.22:0.16}" stroke="${sel?'#14532d':'#5c6a60'}" stroke-width="${sel?0.8:0.45}" stroke-linejoin="round"/>`;
+  svg+=`<polygon points="${pts}" fill="${sel?'#14532d':'#8fa393'}" fill-opacity="${sel?0.22:0.16}" stroke="${sel?'#14532d':'#5c6a60'}" stroke-width="${sel?0.8:0.45}" stroke-linejoin="round"><title>${esc(p.plot_id)} — ${esc(p.stamp)}</title></polygon>`;
   p.coordinates.forEach(([x,y])=>{svg+=`<circle cx="${X(x)}" cy="${Y(y)}" r="1" fill="#17211b" stroke="#ffffff" stroke-width="0.35"/>`});
   const cx=p.coordinates.reduce((a,c)=>a+c[0],0)/p.coordinates.length;
   const cy=p.coordinates.reduce((a,c)=>a+c[1],0)/p.coordinates.length;
-  svg+=`<text x="${X(cx)}" y="${Y(cy)}" text-anchor="middle" font-size="3.4" font-weight="700" font-family="-apple-system,sans-serif" fill="#17211b" stroke="#ffffff" stroke-width="0.7" paint-order="stroke">${esc(p.plot_id)}</text>`});
- $('map').innerHTML=svg;
+  svg+=`<text x="${X(cx)}" y="${(parseFloat(Y(cy))+(idx%2?3.6:-1.2)).toFixed(1)}" text-anchor="middle" font-size="3.4" font-weight="700" font-family="-apple-system,sans-serif" fill="#17211b" stroke="#ffffff" stroke-width="0.7" paint-order="stroke">${esc(p.plot_id)}</text>`});
+ map.innerHTML=svg;
 }
 const PAPER_ROWS=[
  ['survey_plan','Survey plan','Beacon coordinates that draw the plot'],
@@ -1434,10 +2740,11 @@ const PAPER_ROWS=[
  ['purchase_receipt','Purchase receipt','Issued when money moves, not before']];
 const TITLE_TYPES=['c_of_o','governor_consent','gazette','allocation_letter'];
 function paperChecklist(v){
+ const el=$('paper-checklist');if(!el)return;
  const byType={};
  v.papers.forEach(p=>{if(!byType[p.doc_type])byType[p.doc_type]=p});
  const title=v.papers.find(p=>TITLE_TYPES.includes(p.doc_type));
- $('paper-checklist').innerHTML=PAPER_ROWS.map(([type,name,why])=>{
+ el.innerHTML=PAPER_ROWS.map(([type,name,why])=>{
   const paper=type==='__title__'?title:byType[type];
   const label=type==='__title__'&&paper
    ?'Title paper ('+paper.doc_type.replaceAll('_',' ')+')':name;
@@ -1449,35 +2756,57 @@ function paperChecklist(v){
  }).join('');
 }
 async function showVerdict(){
- const id=$('plot').value;if(!id)return;
+ const sel=$('plot');
+ const id=(sel&&sel.value)||selectedPlot;
+ if(!id){if($('overlap-headline'))$('overlap-headline').textContent='No plot in the archive yet. Add a seller paper first.';return}
+ selectedPlot=id;sessionStorage.setItem('npy-plot',id);syncPlotLinks();
  const v=await api('/api/plot/'+encodeURIComponent(id));
+ currentVerdict=v;
  const p=plots.find(z=>z.plot_id===id);if(p)p._overlaps=v.overlaps;
  drawMap(id);
- $('overlap-headline').innerHTML=v.overlaps.length
+ if($('overlap-headline'))$('overlap-headline').innerHTML=v.overlaps.length
   ?v.overlaps.map(o=>`<strong style="color:#9b1c1c">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqm)} sqm) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
   :`<strong>No overlap:</strong> ${esc(id)} does not sit on any plot already in the archive.`;
  const cls=v.stamp==='DO NOT PAY'?'bad':v.stamp==='CHECK FIRST'?'warn':'ok';
  const price=v.plot.price_ngn?'₦'+Number(v.plot.price_ngn).toLocaleString('en-NG'):'Not on papers';
- $('verdict').innerHTML=
+ if(v.last_price)renderHaggle(v.last_price);
+ const hv=$('haggle-verdict');
+ if(hv)hv.innerHTML=`<p class="price-vs-papers"><strong>Papers stamp for ${esc(id)}:</strong> <span class="${cls}"><strong>${esc(v.stamp)}</strong></span>${v.hard_flags.length?' — '+esc(v.hard_flags[0]):''} <a data-plot-link href="/verdict?plot=${encodeURIComponent(id)}">Full verdict</a></p>`;
+ paperChecklist(v);
+ const consentBtn=$('tamper-consent');
+ if(consentBtn)consentBtn.disabled=!v.papers.some(p=>p.doc_type==='family_consent');
+ const ontoBtn=$('tamper-onto');
+ if(ontoBtn)ontoBtn.disabled=plots.length<2||!v.plot.coordinates.length;
+ const box=$('verdict');if(!box)return;
+ const full=box.dataset.full==='1';
+ const agreedRow=v.agreed_price
+  ?`<div class="detail-row"><span class="k">Agreed price (Last Price)</span><span class="v">${esc(fmtNaira(v.agreed_price))}</span></div>`:'';
+ const priceVsPapers=v.price_vs_papers
+  ?`<p class="price-vs-papers"><strong>Price vs papers:</strong> ${esc(v.price_vs_papers)}</p>`:'';
+ box.innerHTML=
   `<div class="stamp ${cls}">${esc(v.stamp)}</div>`+
+  priceVsPapers+
   `<div class="detail-rows">`+
   `<div class="detail-row"><span class="k">Plot</span><span class="v">${esc(id)}</span></div>`+
   `<div class="detail-row"><span class="k">Location</span><span class="v">${esc(v.plot.location||'Not on papers')}</span></div>`+
   `<div class="detail-row"><span class="k">Seller</span><span class="v">${esc(v.plot.seller||'Not named')}</span></div>`+
-  `<div class="detail-row"><span class="k">Price</span><span class="v">${esc(price)}</span></div>`+
+  `<div class="detail-row"><span class="k">Asking price</span><span class="v">${esc(price)}</span></div>`+
+  agreedRow+
   `<div class="detail-row"><span class="k">Drawn size</span><span class="v">${esc(v.plot.computed_area_sqm??'—')} sqm</span></div>`+
   `<div class="detail-row"><span class="k">Papers checked</span><span class="v">${v.papers.length}</span></div>`+
   `</div>`+
-  (v.hard_flags.length?'<ul class="flags">'+v.hard_flags.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
-  (v.warnings.length?'<p class="small">Warnings:</p><ul class="flags">'+v.warnings.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
-  `<p class="next-step"><strong>Next step:</strong> ${esc(v.next_step)}</p>`;
- paperChecklist(v);
+  (v.hard_flags.length?'<ul class="flags">'+(full?v.hard_flags:v.hard_flags.slice(0,3)).map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
+  (!full&&v.hard_flags.length>3?`<p class="small">+${v.hard_flags.length-3} more reasons on the <a href="/verdict?plot=${encodeURIComponent(id)}">verdict page</a>.</p>`:'')+
+  (full&&v.warnings.length?'<p class="small">Warnings:</p><ul class="flags">'+v.warnings.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
+  `<p class="next-step"><strong>Next step:</strong> ${esc(v.next_step)}</p>`+
+  (full?'':`<div class="row"><a class="btn secondary" href="/verdict?plot=${encodeURIComponent(id)}">Full verdict</a><a class="btn secondary" href="/papers?plot=${encodeURIComponent(id)}">Papers</a><a class="btn secondary" href="/haggle?plot=${encodeURIComponent(id)}">Haggle price</a></div>`);
 }
 function renderPlotOptions(filter){
+ const sel=$('plot');if(!sel)return plots;
  const q=(filter||'').trim().toLowerCase();
  const shown=plots.filter(p=>!q||[p.plot_id,p.location||'',p.stamp,p.seller||'']
   .join(' ').toLowerCase().includes(q));
- const sel=$('plot');const prev=sel.value;
+ const prev=sel.value||selectedPlot;
  sel.innerHTML=shown.length
   ?shown.map(p=>`<option value="${esc(p.plot_id)}">${esc(p.plot_id)} — ${esc(p.stamp)}</option>`).join('')
   :'<option value="">No plot matches that search</option>';
@@ -1486,77 +2815,177 @@ function renderPlotOptions(filter){
 }
 async function refresh(keep){
  const ev=await api('/api/evidence');
- $('mode').textContent=ev.archive_label+(ev.mode==='live'
+ if($('mode'))$('mode').textContent=ev.archive_label+(ev.mode==='live'
   ?' Box token never enters this Sprite: the Sprites connector gateway attaches it.'
   :' Set BOX_CONNECTION_ID on the Sprite for live Box mode.');
+ if(ev.last_price)renderHaggle(ev.last_price);
  plots=await api('/api/plots');
- const sel=$('plot');const prev=keep||sel.value;
- renderPlotOptions($('plot-search').value);
- if(plots.some(p=>p.plot_id===prev)&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
- else if(sel.value){
-  // Overlap first: open on the plot with the worst archive overlap.
-  const ranked=[...plots].sort((a,b)=>(b.max_overlap_pct-a.max_overlap_pct)
-   ||a.plot_id.localeCompare(b.plot_id));
-  if([...sel.options].some(o=>o.value===ranked[0].plot_id))sel.value=ranked[0].plot_id;}
+ const sel=$('plot');
+ renderPlotOptions($('plot-search')?$('plot-search').value:'');
+ const want=keep||selectedPlot;
+ if(sel){
+  if(plots.some(p=>p.plot_id===want)&&[...sel.options].some(o=>o.value===want))sel.value=want;
+  else if(sel.value){
+   const ranked=[...plots].sort((a,b)=>(b.max_overlap_pct-a.max_overlap_pct)
+    ||(b.hard_flag_count-a.hard_flag_count)
+    ||a.plot_id.localeCompare(b.plot_id));
+   if(ranked.length&&[...sel.options].some(o=>o.value===ranked[0].plot_id))sel.value=ranked[0].plot_id;}
+  selectedPlot=sel.value||selectedPlot;
+ }else if(!plots.some(p=>p.plot_id===selectedPlot)&&plots.length){
+  selectedPlot=[...plots].sort((a,b)=>(b.max_overlap_pct-a.max_overlap_pct)
+   ||(b.hard_flag_count-a.hard_flag_count))[0].plot_id}
+ syncPlotLinks();
  await showVerdict();
+ if($('evidence-body'))await loadEvidence(ev);
 }
-$('plot').onchange=()=>showVerdict().catch(e=>$('status').textContent=e.message);
-$('plot-search').oninput=()=>{
- const shown=renderPlotOptions($('plot-search').value);
- if(shown.length)showVerdict().catch(e=>$('status').textContent=e.message);
- else $('status').textContent='No plot matches that search. Clear it to see every plot.'};
-document.querySelectorAll('.bottom-nav a').forEach(a=>{
- a.onclick=()=>{document.querySelectorAll('.bottom-nav a')
-  .forEach(x=>x.classList.toggle('active',x===a))}});
-$('sync').onclick=async()=>{$('status').textContent='Syncing from Box…';
- try{const d=await api('/api/sync/box',{method:'POST'});
-  $('status').textContent=`Synced: ${d.files_seen} files seen, ${d.papers_created} new papers.`;
-  await refresh()}catch(e){$('status').textContent=e.message}};
-$('add').onclick=async()=>{try{
-  const d=await api('/api/papers',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({filename:$('fname').value,content_text:$('paper').value})});
-  $('status').textContent='Paper added. Checking it against the archive…';
-  $('plot-search').value='';
-  await refresh(d.papers[0]&&d.papers[0].plot_id);
-  document.getElementById('verdict-card').scrollIntoView({behavior:'smooth'})}
- catch(e){$('status').textContent=e.message}};
-$('report').onclick=async()=>{try{
-  const d=await api('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({plot_id:$('plot').value})});
-  currentReport=d.report_id;$('upload').disabled=false;
-  $('status').innerHTML='Verdict built: <a href="/report/'+esc(d.report_id)+'">open the stamped verdict</a>';
- }catch(e){$('status').textContent=e.message}};
-$('upload').onclick=async()=>{if(!currentReport)return;
- try{const d=await api('/api/report/'+currentReport+'/upload-box',{method:'POST'});
-  $('status').textContent='Saved to Box: '+d.box_uploads.map(u=>u.filename).join(', ');
- }catch(e){$('status').textContent=e.message}};
-async function tamper(changes){
- const id=$('plot').value;
- try{
-  const d=await api('/api/tamper',{method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({plot_id:id,...changes})});
-  $('tamper-result').innerHTML=
-   `Tampered copy of ${esc(id)}: ${esc(d.applied.join('; '))}.<br>`+
-   `<strong>${esc(d.before.stamp)} → ${esc(d.after.stamp)}</strong>`+
-   (d.flipped?' — stamp flipped live.':' — stamp held.')+
-   (d.after.hard_flags.length?'<br>'+d.after.hard_flags.map(esc).join('<br>'):'')+
-   '<br><span class="small">Archive unchanged; this was a copy. Same papers, same stamp, every time.</span>';
- }catch(e){$('tamper-result').textContent=e.message}}
-$('tamper-onto').onclick=()=>tamper({action:'move_onto_archive'});
-$('tamper-seller').onclick=()=>tamper({seller:'A Stranger With No Paper Trail'});
-$('tamper-consent').onclick=()=>tamper({remove_doc_type:'family_consent'});
-$('tamper-fix').onclick=async()=>{
- const v=await api('/api/plot/'+encodeURIComponent($('plot').value));
- tamper({action:'move_clear',seller:v.plot.title_holder||'Bello Family',
-  add_family_consent:true})};
-$('tamper-custom').onclick=()=>{
- const pts=[...$('tamper-coords').value.matchAll(/\\(\\s*(-?[\\d.]+)\\s*,\\s*(-?[\\d.]+)\\s*\\)/g)]
-  .map(m=>[parseFloat(m[1]),parseFloat(m[2])]);
- if(pts.length<3){$('tamper-result').textContent='Type at least 3 beacons like (0,0) (30,0) (30,20) (0,20).';return}
- tamper({coordinates:pts})};
-refresh().catch(e=>$('status').textContent=e.message);
-</script></body></html>"""
+async function loadEvidence(ev){
+ ev=ev||await api('/api/evidence');
+ const stamps=Object.entries(ev.stamps||{});
+ $('evidence-body').innerHTML=
+  `<div class="card"><p><strong>Mode:</strong> ${esc(ev.mode)}<br>`+
+  `<strong>Archive:</strong> ${esc(ev.archive_label)}<br>`+
+  `<strong>Registry verified:</strong> ${ev.registry_verified?'yes':'no — never'}<br>`+
+  `<strong>Box connected:</strong> ${ev.box_connected?'yes, through the Sprites gateway':'no, seeded demo'}<br>`+
+  `<strong>Authorization header sent by app:</strong> ${ev.authorization_header_sent_by_app?'yes':'no'}<br>`+
+  `<strong>Plots / papers:</strong> ${esc(ev.archive_plot_count)} / ${esc(ev.paper_count)}</p>`+
+  `<p class="hash">Papers fingerprint: ${esc(ev.deterministic_gate.papers_fingerprint)}</p></div>`+
+  `<h3>Stamps in the archive</h3><table><thead><tr><th>Plot</th><th>Stamp</th></tr></thead><tbody>`+
+  stamps.map(([id,stamp])=>`<tr><td><a href="/verdict?plot=${encodeURIComponent(id)}">${esc(id)}</a></td><td><strong>${esc(stamp)}</strong></td></tr>`).join('')+
+  `</tbody></table>`+
+  `<h3>The deterministic gate</h3><p class="small">Deterministic: ${ev.deterministic_gate.deterministic?'yes':'no'} · Model used: ${ev.deterministic_gate.model_used?'yes':'no'} · Override available: ${ev.deterministic_gate.override_available?'yes':'no'}</p>`+
+  `<table><thead><tr><th>Rule</th><th>Stamp</th><th>What fires it</th></tr></thead><tbody>`+
+  ev.deterministic_gate.rules.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.stamp)}</td><td>${esc(r.rule)}</td></tr>`).join('')+
+  `</tbody></table>`+
+  `<h3>Last Price module</h3><p>Asking ${esc(fmtNaira(ev.last_price.asking_price))} · now ${esc(fmtNaira(ev.last_price.current_price))}`+
+  (ev.last_price.agreed_price?` · agreed <strong>${esc(fmtNaira(ev.last_price.agreed_price))}</strong>`:' · no agreed price locked')+
+  `<br><span class="small">${esc(ev.last_price.input_mode)} — ${esc(ev.last_price.voice_note)}</span></p>`+
+  `<h3>Judge tamper test</h3><p class="small">${esc(ev.judge_tamper)}. Try it on the <a href="/verdict">verdict page</a>.</p>`+
+  `<p class="small">${esc(ev.registry_disclaimer)}</p>`;
+}
+function busy(btn,fn){return async(...args)=>{
+ if(btn.disabled)return;btn.disabled=true;
+ try{await fn(...args)}finally{
+  btn.disabled=btn.id.startsWith('haggle-')&&lastPrice&&lastPrice.status!=='haggling'}}}
+const CLEAN_BUNDLE=[
+'doc_type,plot_id,location,seller,buyer,title_holder,title_no,title_kind,family_name,signatories,surveyor,surveyor_reg,coordinates,area_sqm,price_ngn,doc_date',
+'survey_plan,LEKKI-4,"Lekki, Plot 4",,,,,,,,A. Bello,SURCON 2041,"(60,0) (90,0) (90,20) (60,20)",600,,2026-11-02',
+'c_of_o,LEKKI-4,"Lekki, Plot 4",,,Ogunleye Family,LAG/CofO/2020/7712,family,Ogunleye,,,,,,2020-05-19',
+'deed_of_assignment,LEKKI-4,,Ogunleye Family,To Be Completed,,,,,,,,,,52000000,2026-12-01',
+'family_consent,LEKKI-4,,,,,,,Ogunleye,"Chief Ogunleye; Mrs Ogunleye; Mr Ogunleye",,,,,2026-11-28',
+'seller_id,LEKKI-4,,Ogunleye Family,,,,,,,,,,,2026-11-28',
+'purchase_receipt,LEKKI-4,,Ogunleye Family,To Be Completed,,,,,,,,,,52000000,2026-12-01'].join('\n');
+function bind(){
+ const sel=$('plot');
+ if(sel)sel.onchange=()=>{currentReport=null;
+  if($('upload'))$('upload').disabled=true;setStatus('');
+  showVerdict().catch(e=>setStatus(e.message))};
+ const search=$('plot-search');
+ if(search)search.oninput=()=>{
+  const shown=renderPlotOptions(search.value);
+  if(shown.length)showVerdict().catch(e=>setStatus(e.message));
+  else{if($('overlap-headline'))$('overlap-headline').innerHTML='<strong>No plot matches that search.</strong> Clear it to see every plot.';
+   if($('verdict'))$('verdict').innerHTML='';setStatus('No plot matches that search.')}};
+ if($('sync'))$('sync').onclick=busy($('sync'),async()=>{
+  setStatus('Syncing from Box…');
+  try{const d=await api('/api/sync/box',{method:'POST'});
+   setStatus(`Synced: ${d.files_seen} files seen, ${d.papers_created} new papers.`);
+   await refresh()}catch(e){setStatus(e.message)}});
+ if($('add'))$('add').onclick=busy($('add'),async()=>{
+  const st=$('add-status');
+  try{
+   if(!$('paper').value.trim()){st.textContent='Paste the paper text first, or load the clean sample bundle.';return}
+   const d=await api('/api/papers',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({filename:$('fname').value,content_text:$('paper').value})});
+   const plotId=d.papers[0]&&d.papers[0].plot_id;
+   if(!d.created){st.textContent='That exact paper is already in the archive — nothing new added. Opening its verdict…'}
+   else st.textContent=`Added ${d.created} paper(s). Checking against the archive…`;
+   sessionStorage.setItem('npy-plot',plotId||'');
+   location.href='/verdict?plot='+encodeURIComponent(plotId||'');
+  }catch(e){st.textContent=e.message}});
+ if($('sample-clean'))$('sample-clean').onclick=()=>{
+  $('fname').value='clean-plot-bundle.csv';$('paper').value=CLEAN_BUNDLE;
+  $('add-status').textContent='Clean LEKKI-4 sample loaded. Press “Check this paper”.'};
+ const file=$('paper-file');
+ if(file)file.onchange=async()=>{
+  const f=file.files[0];if(!f)return;
+  if(f.size>2*1024*1024){$('add-status').textContent='That file is over 2 MB. Paste the paper text instead.';return}
+  $('fname').value=f.name;$('paper').value=await f.text();
+  $('add-status').textContent=`Loaded ${f.name}. Press “Check this paper”.`};
+ if($('report'))$('report').onclick=busy($('report'),async()=>{try{
+   const d=await api('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({plot_id:$('plot').value})});
+   currentReport=d.report_id;$('upload').disabled=false;
+   $('status').innerHTML='Verdict built: <a href="/report/'+esc(d.report_id)+'">open the stamped verdict</a> · <a href="/api/report/'+esc(d.report_id)+'">packet JSON</a>';
+  }catch(e){setStatus(e.message)}});
+ if($('upload'))$('upload').onclick=busy($('upload'),async()=>{
+  if(!currentReport){setStatus('Build the stamped verdict first.');return}
+  try{const d=await api('/api/report/'+currentReport+'/upload-box',{method:'POST'});
+   setStatus('Saved to Box: '+d.box_uploads.map(u=>u.filename).join(', '));
+  }catch(e){setStatus(e.message)}});
+ document.querySelectorAll('.reset-demo').forEach(btn=>{
+  btn.onclick=busy(btn,async()=>{
+   if(!confirm('Reset the seeded demo? Added papers, reports and the haggle will be cleared.'))return;
+   const st=document.querySelector('.reset-status');
+   try{await api('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    sessionStorage.removeItem('npy-plot');selectedPlot='';
+    if(st)st.textContent='Demo reset to the seeded archive.';
+    await refresh()}catch(e){if(st)st.textContent=e.message}})});
+ async function tamper(changes){
+  const id=$('plot').value;
+  try{
+   const d=await api('/api/tamper',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({plot_id:id,...changes})});
+   $('tamper-result').innerHTML=
+    `Tampered copy of ${esc(id)}: ${esc(d.applied.join('; '))}.<br>`+
+    `<strong>${esc(d.before.stamp)} → ${esc(d.after.stamp)}</strong>`+
+    (d.flipped?' — stamp flipped live.':' — stamp held.')+
+    (d.after.hard_flags.length?'<br>'+d.after.hard_flags.map(esc).join('<br>'):'')+
+    '<br><span class="small">Archive unchanged; this was a copy. Same papers, same stamp, every time.</span>';
+  }catch(e){$('tamper-result').textContent=e.message}}
+ if($('tamper-onto'))$('tamper-onto').onclick=()=>tamper({action:'move_onto_archive'});
+ if($('tamper-seller'))$('tamper-seller').onclick=()=>tamper({seller:'A Stranger With No Paper Trail'});
+ if($('tamper-consent'))$('tamper-consent').onclick=()=>tamper({remove_doc_type:'family_consent'});
+ if($('tamper-fix'))$('tamper-fix').onclick=async()=>{
+  const v=currentVerdict||await api('/api/plot/'+encodeURIComponent($('plot').value));
+  tamper({action:'move_clear',
+   seller:v.plot.title_holder||v.plot.seller||'Bello Family',
+   add_family_consent:true})};
+ if($('tamper-custom'))$('tamper-custom').onclick=()=>{
+  const pts=[...$('tamper-coords').value.matchAll(/\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/g)]
+   .map(m=>[parseFloat(m[1]),parseFloat(m[2])])
+   .filter(([x,y])=>Number.isFinite(x)&&Number.isFinite(y));
+  if(pts.length<3){$('tamper-result').textContent='Type at least 3 beacons like (0,0) (30,0) (30,20) (0,20).';return}
+  tamper({coordinates:pts})};
+ async function hagglePost(path,payload){
+  const d=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload||{})});
+  if(d.last_price)renderHaggle(d.last_price);
+  else if(d.module)renderHaggle(d);
+  await showVerdict().catch(()=>{});
+  return d}
+ if($('haggle-send'))$('haggle-send').onclick=busy($('haggle-send'),async()=>{
+  const text=$('haggle-input').value.trim();
+  if(!text){$('haggle-reply').textContent='Say something to Mama first.';return}
+  try{await hagglePost('/api/haggle',{text});$('haggle-input').value=''}
+  catch(e){$('haggle-reply').textContent=e.message}});
+ if($('haggle-input'))$('haggle-input').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();$('haggle-send').click()}});
+ if($('haggle-deal'))$('haggle-deal').onclick=busy($('haggle-deal'),async()=>{
+  try{await hagglePost('/api/haggle/deal',{})}
+  catch(e){$('haggle-reply').textContent=e.message}});
+ if($('haggle-reset'))$('haggle-reset').onclick=busy($('haggle-reset'),async()=>{
+  try{await hagglePost('/api/haggle/reset',{});$('haggle-input').value=''}
+  catch(e){$('haggle-reply').textContent=e.message}});
+ document.querySelectorAll('[data-chip]').forEach(chip=>{
+  chip.onclick=()=>{$('haggle-input').value=chip.dataset.chip;
+   $('haggle-input').focus()}});
+}
+bind();
+syncPlotLinks();
+refresh().catch(e=>{setStatus(e.message);
+ const ev=$('evidence-body');if(ev)ev.innerHTML='<p>'+esc(e.message)+'</p>'});
+'''
 
 
 # --------------------------------------------------------------------------
@@ -1567,40 +2996,129 @@ def make_handler(store, box):
     config = store.config
 
     class Handler(BaseHTTPRequestHandler):
+        _head = False
+
         def log_message(self, *args):
             pass
 
-        def _send(self, status, body, content_type="application/json"):
+        def _send(self, status, body, content_type="application/json",
+                  extra_headers=None):
             if isinstance(body, (dict, list)):
-                body = json.dumps(body, ensure_ascii=False).encode()
+                body = json.dumps(body, ensure_ascii=False,
+                                  allow_nan=False).encode()
             elif isinstance(body, str):
                 body = body.encode()
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "same-origin")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                "base-uri 'none'; frame-ancestors 'none'")
+            if content_type.startswith(("text/html", "application/json")):
+                self.send_header("Cache-Control", "no-store")
+            for key, value in (extra_headers or {}).items():
+                self.send_header(key, value)
             self.end_headers()
-            self.wfile.write(body)
+            if not self._head:
+                self.wfile.write(body)
+
+        def _redirect(self, location):
+            self.send_response(301)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def _json_body(self):
-            length = int(self.headers.get("Content-Length") or 0)
+            raw_length = self.headers.get("Content-Length")
+            try:
+                length = int(raw_length) if raw_length else 0
+            except ValueError:
+                raise ValueError("bad Content-Length")
+            if length < 0:
+                raise ValueError("bad Content-Length")
             if length > MAX_BODY:
                 raise ValueError("request too large")
             raw = self.rfile.read(length) if length else b"{}"
-            return json.loads(raw.decode("utf-8") or "{}")
+            try:
+                body = json.loads(raw.decode("utf-8") or "{}")
+            except (ValueError, UnicodeDecodeError):
+                raise ValueError("request body must be valid JSON")
+            if not isinstance(body, dict):
+                raise ValueError("request body must be a JSON object")
+            return body
+
+        def do_HEAD(self):
+            self._head = True
+            self.do_GET()
+
+        def _method_not_allowed(self):
+            return self._send(405, {"error": "method not allowed"},
+                              extra_headers={"Allow": "GET, HEAD, POST"})
+
+        do_PUT = _method_not_allowed
+        do_DELETE = _method_not_allowed
+        do_PATCH = _method_not_allowed
+        do_OPTIONS = _method_not_allowed
 
         def do_GET(self):
-            path = urllib.parse.urlparse(self.path).path
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            host = self.headers.get("Host", "")
             try:
-                if path == "/":
-                    return self._send(200, INDEX_HTML, "text/html; charset=utf-8")
+                if path != "/" and path.endswith("/") and \
+                        path.rstrip("/") in PAGES:
+                    return self._redirect(path.rstrip("/"))
+                if path in PAGES:
+                    return self._send(
+                        200, render_page(path, host, config.mode),
+                                      "text/html; charset=utf-8")
+                if path == "/assets/app.css":
+                    return self._send(
+                        200, APP_CSS, "text/css; charset=utf-8",
+                        {"Cache-Control": "public, max-age=3600"})
+                if path == "/assets/app.js":
+                    return self._send(
+                        200, APP_JS, "text/javascript; charset=utf-8",
+                        {"Cache-Control": "public, max-age=3600"})
+                if path in ("/favicon.svg", "/favicon.ico"):
+                    return self._send(200, FAVICON_SVG, "image/svg+xml",
+                                      {"Cache-Control":
+                                       "public, max-age=86400"})
+                if path == "/og.png":
+                    return self._send(200, og_png(), "image/png",
+                                      {"Cache-Control":
+                                       "public, max-age=86400"})
+                if path == "/robots.txt":
+                    return self._send(
+                        200, "User-agent: *\nAllow: /\n"
+                        f"Sitemap: {_base_url(host)}/sitemap.xml\n",
+                        "text/plain; charset=utf-8")
+                if path == "/sitemap.xml":
+                    base = _base_url(host)
+                    urls = "".join(
+                        f"<url><loc>{_esc(base + page)}</loc></url>"
+                        for page in PAGES)
+                    return self._send(
+                        200, '<?xml version="1.0" encoding="UTF-8"?>'
+                        '<urlset xmlns="http://www.sitemaps.org/schemas/'
+                        f'sitemap/0.9">{urls}</urlset>',
+                        "application/xml; charset=utf-8")
                 if path == "/api/health":
                     return self._send(200, {
                         "ok": True, "app": "No Pay Yet",
                         "mode": config.mode,
+                        "pages": list(PAGES),
                         "archive_label": archive_label(config.mode),
                         "registry_verified": False})
                 if path == "/api/plots":
                     return self._send(200, store.plots())
+                if path == "/api/haggle":
+                    return self._send(200, store.last_price_view())
                 if path.startswith("/api/plot/"):
                     plot_id = urllib.parse.unquote(path[len("/api/plot/"):])
                     verdict = store.verdict(plot_id)
@@ -1613,6 +3131,8 @@ def make_handler(store, box):
                         "app": "No Pay Yet",
                         "mode": config.mode,
                         "seeded_demo": config.mode != "live",
+                        "demo_reset_available": config.mode != "live",
+                        "pages": list(PAGES),
                         "archive_label": archive_label(config.mode),
                         "registry_verified": False,
                         "registry_disclaimer": REGISTRY_DISCLAIMER,
@@ -1622,6 +3142,15 @@ def make_handler(store, box):
                             "rules": list(GATE_RULES),
                             "papers_fingerprint": papers_fingerprint(
                                 store.state["papers"])},
+                        "last_price": {
+                            **store.last_price_view(),
+                            "endpoints": {
+                                "haggle": "POST /api/haggle {text}",
+                                "deal": "POST /api/haggle/deal",
+                                "reset": "POST /api/haggle/reset",
+                                "state": "GET /api/haggle"},
+                            "floor_sent_to_client": False,
+                            "agreed_price_in_packet": True},
                         "judge_tamper": "POST /api/tamper {plot_id, "
                                         "action|coordinates|seller|"
                                         "remove_doc_type|"
@@ -1629,8 +3158,6 @@ def make_handler(store, box):
                                         "the gate on a copy; the "
                                         "archive is never mutated",
                         "box_connected": config.live,
-                        "gateway_base": config.gateway_base,
-                        "box_folder_id": config.box_folder_id,
                         "authorization_header_sent_by_app": False,
                         "archive_plot_count": len(plots),
                         "paper_count": len(store.state["papers"]),
@@ -1643,7 +3170,8 @@ def make_handler(store, box):
                     report = store.state["reports"].get(
                         path[len("/report/"):])
                     if not report:
-                        return self._send(404, {"error": "unknown report"})
+                        return self._send(404, render_404(host),
+                                          "text/html; charset=utf-8")
                     return self._send(200, render_report_html(report),
                                       "text/html; charset=utf-8")
                 if path.startswith("/api/report/"):
@@ -1652,9 +3180,12 @@ def make_handler(store, box):
                     if not report:
                         return self._send(404, {"error": "unknown report"})
                     return self._send(200, report)
-                return self._send(404, {"error": "not found"})
-            except Exception as exc:
-                return self._send(500, {"error": str(exc)})
+                if path.startswith("/api/"):
+                    return self._send(404, {"error": "not found"})
+                return self._send(404, render_404(host),
+                                  "text/html; charset=utf-8")
+            except Exception:
+                return self._send(500, {"error": "internal error"})
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
@@ -1662,18 +3193,74 @@ def make_handler(store, box):
                 if path == "/api/papers":
                     body = self._json_body()
                     filename = body.get("filename") or "paper.txt"
-                    if body.get("content_base64"):
-                        data = base64.b64decode(body["content_base64"])
+                    if not isinstance(filename, str):
+                        raise ValueError("filename must be text")
+                    filename = filename[:200]
+                    if body.get("content_base64") is not None:
+                        encoded = body["content_base64"]
+                        if not isinstance(encoded, str):
+                            raise ValueError(
+                                "content_base64 must be text")
+                        try:
+                            data = base64.b64decode(encoded,
+                                                    validate=True)
+                        except ValueError:
+                            raise ValueError(
+                                "content_base64 is not valid base64")
                     else:
-                        data = (body.get("content_text") or "").encode()
+                        text = body.get("content_text") or ""
+                        if not isinstance(text, str):
+                            raise ValueError("content_text must be text")
+                        data = text.encode()
                     if not data:
                         return self._send(400, {"error": "no paper content"})
+                    if len(data) > MAX_BOX_FILE:
+                        return self._send(413, {
+                            "error": "paper is over 10 MB; paste the "
+                                     "paper text instead"})
                     papers, created = store.ingest(filename, data,
                                                    origin="upload")
+                    if not papers:
+                        return self._send(409, {
+                            "error": "archive is full for this demo; "
+                                     "reset the seeded demo first"})
                     return self._send(200, {"papers": papers,
                                             "created": created})
+                if path == "/api/haggle":
+                    body = self._json_body()
+                    text = (body.get("text") or body.get("message")
+                            or body.get("transcript") or "")
+                    if not isinstance(text, str):
+                        raise ValueError("text must be text")
+                    if len(text) > MAX_HAGGLE_TEXT:
+                        return self._send(400, {
+                            "error": "That argument is too long for "
+                                     "Mama. Keep it under 2000 "
+                                     "characters.",
+                            "last_price": store.last_price_view()})
+                    if not text.strip():
+                        return self._send(400, {
+                            "error": "Say something to Mama first.",
+                            "last_price": store.last_price_view()})
+                    result = store.haggle(text)
+                    if not result.get("ok"):
+                        return self._send(409, result)
+                    return self._send(200, result)
+                if path == "/api/haggle/deal":
+                    self._json_body()
+                    result = store.haggle_deal()
+                    if not result.get("ok"):
+                        return self._send(409, result)
+                    return self._send(200, result)
+                if path == "/api/haggle/reset":
+                    self._json_body()
+                    return self._send(200, {
+                        "ok": True,
+                        "last_price": store.haggle_reset()})
                 if path == "/api/tamper":
                     body = self._json_body()
+                    if not isinstance(body.get("plot_id") or "", str):
+                        raise ValueError("plot_id must be text")
                     try:
                         result = store.tamper(body.get("plot_id") or "",
                                               body)
@@ -1683,41 +3270,66 @@ def make_handler(store, box):
                         return self._send(404, {"error": "unknown plot"})
                     return self._send(200, result)
                 if path == "/api/sync/box":
+                    self._json_body()
                     if not config.live:
                         return self._send(409, {
                             "error": "Box is not connected. Add the Box "
                                      "connector to the Sprite and set "
                                      "BOX_CONNECTION_ID; seeded demo "
                                      "papers are shown until then."})
-                    listing = box.list_folder()
-                    entries = listing.get("entries", [])
                     seen, created, skipped = 0, 0, []
-                    for entry in entries:
-                        if entry.get("type") != "file":
+                    queue = [(config.box_folder_id, 0)]
+                    visited = set()
+                    while queue and seen < 500:
+                        folder_id, depth = queue.pop(0)
+                        if folder_id in visited or depth > 4:
                             continue
-                        name = entry.get("name") or ""
-                        ext = os.path.splitext(name)[1].lower()
-                        if ext not in SYNC_EXTS or \
-                                (entry.get("size") or 0) > MAX_BOX_FILE:
-                            skipped.append(name)
-                            continue
-                        data = box.download(entry["id"])
-                        _, n = store.ingest(name, data, origin="box",
-                                            box_file_id=str(entry["id"]))
-                        seen += 1
-                        created += n
+                        visited.add(folder_id)
+                        listing = box.list_folder(folder_id)
+                        entries = listing.get("entries", []) \
+                            if isinstance(listing, dict) else []
+                        for entry in entries:
+                            if not isinstance(entry, dict):
+                                continue
+                            if entry.get("type") == "folder" and \
+                                    entry.get("id"):
+                                queue.append((str(entry["id"]),
+                                              depth + 1))
+                                continue
+                            if entry.get("type") != "file" or \
+                                    not entry.get("id"):
+                                continue
+                            name = str(entry.get("name") or "")
+                            ext = os.path.splitext(name)[1].lower()
+                            if is_verdict_packet_name(name) or \
+                                    ext not in SYNC_EXTS or \
+                                    (entry.get("size") or 0) > MAX_BOX_FILE:
+                                skipped.append(name)
+                                continue
+                            data = box.download(entry["id"])
+                            if len(data) > MAX_BOX_FILE:
+                                skipped.append(name)
+                                continue
+                            _, n = store.ingest(
+                                name, data, origin="box",
+                                box_file_id=str(entry["id"]))
+                            seen += 1
+                            created += n
                     return self._send(200, {"files_seen": seen,
                                             "papers_created": created,
                                             "skipped": skipped,
                                             "plots": store.plots()})
                 if path == "/api/report":
                     body = self._json_body()
+                    if not isinstance(body.get("plot_id") or "", str):
+                        raise ValueError("plot_id must be text")
                     report = store.build_report(body.get("plot_id") or "")
                     if report is None:
                         return self._send(404, {"error": "unknown plot"})
                     return self._send(200, report)
                 if path.startswith("/api/report/") and \
                         path.endswith("/upload-box"):
+                    self._json_body()
                     report_id = path[len("/api/report/"):-len("/upload-box")]
                     report = store.state["reports"].get(report_id)
                     if not report:
@@ -1727,6 +3339,12 @@ def make_handler(store, box):
                             "error": "Box is not connected, so the verdict "
                                      "cannot be saved back yet. The "
                                      "verdict link still works."})
+                    existing = report.get("box_uploads") or []
+                    if len(existing) >= 2 and all(
+                            u.get("box_file_id") for u in existing):
+                        # Already filed; Box would 409 on the same name.
+                        return self._send(200, {"box_uploads": existing,
+                                                "already_saved": True})
                     uploads = []
                     for filename, data, ctype in (
                             (f"no-pay-yet-{report_id}.html",
@@ -1738,24 +3356,30 @@ def make_handler(store, box):
                              "application/json")):
                         result = box.upload(filename, data,
                                             content_type=ctype)
-                        entry = (result.get("entries") or [{}])[0]
+                        entry = (result.get("entries") or [{}])[0] \
+                            if isinstance(result, dict) else {}
                         uploads.append({"filename": filename,
                                         "box_file_id": entry.get("id")})
                     with store.lock:
                         report["box_uploads"] = uploads
                         store.save()
                     return self._send(200, {"box_uploads": uploads})
-                if path == "/api/seed":
+                if path in ("/api/seed", "/api/reset"):
+                    self._json_body()
                     if config.live:
-                        return self._send(409, {"error": "live mode does "
-                                                        "not seed samples"})
-                    store.seed()
-                    return self._send(200, {"plots": store.plots()})
+                        return self._send(409, {
+                            "error": "live mode does not reset the "
+                                     "Box archive"})
+                    return self._send(200, {
+                        "ok": True, "plots": store.reset_demo(),
+                        "last_price": store.last_price_view()})
                 return self._send(404, {"error": "not found"})
             except BoxError as exc:
                 return self._send(502, {"error": str(exc)})
-            except Exception as exc:
-                return self._send(500, {"error": str(exc)})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            except Exception:
+                return self._send(500, {"error": "internal error"})
 
     return Handler
 
