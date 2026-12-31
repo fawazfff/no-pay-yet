@@ -1,0 +1,7 @@
+Document: Registered Survey Plan
+Plot: SANGOTEDO-12
+Location: Sangotedo, Plot 12, Lagos
+Surveyor: P. Okonkwo
+Coordinates: (12,0) (42,0) (42,20) (12,20)
+Area: 600 sqm
+Date: 2026-12-18

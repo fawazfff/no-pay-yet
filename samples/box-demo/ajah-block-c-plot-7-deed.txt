@@ -1,0 +1,6 @@
+Document: Deed of Assignment
+Plot: AJAH-C7
+Seller: Bello Family
+Buyer: Chiamaka Obi
+Price: NGN 45,000,000
+Date: 2025-04-01

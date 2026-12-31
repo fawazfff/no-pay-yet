@@ -1,0 +1,8 @@
+Document: Registered Survey Plan
+Plot: AJAH-C7
+Location: Ajah, Block C Plot 7, Lagos
+Surveyor: T. Adeyemi
+Surveyor Reg: SURCON 1184
+Coordinates: (0,0) (30,0) (30,20) (0,20)
+Area: 600 sqm
+Date: 2025-03-11

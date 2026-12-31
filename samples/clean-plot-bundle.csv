@@ -1,0 +1,7 @@
+doc_type,plot_id,location,seller,buyer,title_holder,title_no,title_kind,family_name,signatories,surveyor,surveyor_reg,coordinates,area_sqm,price_ngn,doc_date
+survey_plan,LEKKI-4,"Lekki, Plot 4",,,,,,,,A. Bello,SURCON 2041,"(60,0) (90,0) (90,20) (60,20)",600,,2026-11-02
+c_of_o,LEKKI-4,"Lekki, Plot 4",,,Ogunleye Family,LAG/CofO/2020/7712,family,Ogunleye,,,,,,2020-05-19
+deed_of_assignment,LEKKI-4,,Ogunleye Family,To Be Completed,,,,,,,,,,52000000,2026-12-01
+family_consent,LEKKI-4,,,,,,,Ogunleye,"Chief Ogunleye; Mrs Ogunleye; Mr Ogunleye",,,,,2026-11-28
+seller_id,LEKKI-4,,Ogunleye Family,,,,,,,,,,,,2026-11-28
+purchase_receipt,LEKKI-4,,Ogunleye Family,To Be Completed,,,,,,,,,,52000000,2026-12-01
