@@ -145,7 +145,7 @@ def sha256_hex(data: bytes) -> str:
 
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-# Real, licence-safe photographs, self-hosted (credits in footer/README).
+# Real, licence-safe photographs, self-hosted (attribution in README/evidence).
 PHOTO_ASSETS = {
     "/assets/photos/land-plots.webp": "land-plots.webp",
     "/assets/photos/signing-papers.webp": "signing-papers.webp",
@@ -2581,7 +2581,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:30px;
 header.compact .problem,header.compact .hero-actions{display:none}
 header.compact .where{order:2}
 header.compact .top-nav{order:3}
-header.compact .pitch{order:4;flex-basis:100%;margin:0;font-size:14.5px;color:var(--muted-dark);max-width:72em}
+header.compact .pitch{display:none}
 header.compact #mode{order:5;flex-basis:100%;margin-top:8px}
 main{padding:0}
 section{padding:30px 36px}
@@ -2601,24 +2601,26 @@ h3{margin:30px 0 8px;font-family:var(--display);font-weight:700;font-size:20px}
  grid-template-areas:"intro plat" "picker plat" "verdict verdict"}
 .hero-grid>*{min-width:0}
 .hero-grid{position:relative;isolation:isolate}
-.hero-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
- z-index:-2;filter:saturate(.8) brightness(.58)}
+.hero-photo{position:absolute;top:0;right:0;left:auto;width:min(58%,900px);
+ height:100%;object-fit:cover;object-position:center 30%;
+ z-index:-2;opacity:.42;filter:saturate(.62) brightness(.62);
+ -webkit-mask-image:linear-gradient(to right,transparent,#000 34%);
+ mask-image:linear-gradient(to right,transparent,#000 34%)}
 .hero-grid::before{content:"";position:absolute;inset:0;z-index:-1;
  background:linear-gradient(to right,var(--scrim) 0,var(--scrim-soft) 46%,var(--scrim-none) 78%),
  linear-gradient(to top,var(--ground) 0,var(--scrim-none) 26%)}
-.hero-photo-credit{position:absolute;top:10px;right:36px;margin:0;z-index:1;
- font-family:var(--mono);font-size:11px;color:var(--on-dark);
- background:var(--scrim-soft);padding:3px 8px}
 /* filed photograph plates on the sheet pages */
 .photo-plate{margin:22px 0 0;border:2.5px solid var(--ink);background:var(--paper);
  padding:8px 8px 0;box-shadow:8px 8px 0 var(--shadow-soft);transform:rotate(.4deg)}
 .photo-plate img{display:block;width:100%;height:auto;object-fit:cover;aspect-ratio:4/3}
 .photo-plate figcaption{font-family:var(--mono);font-size:11.5px;line-height:1.55;
  color:var(--ink-soft);padding:8px 2px 9px}
-.photo-plate.signing img{filter:sepia(.28) saturate(.82);aspect-ratio:16/10}
+.photo-plate.signing{max-width:460px;justify-self:end;width:100%}
+.photo-plate.signing img{filter:sepia(.28) saturate(.82);aspect-ratio:16/9;max-height:240px}
 .photo-plate.surveyor{transform:rotate(-.4deg);margin-top:28px}
-.photo-plate.surveyor img{aspect-ratio:3/2}
-.photo-credits{font-size:12px;line-height:1.7}
+.photo-plate.surveyor{max-width:440px;width:100%}
+.photo-plate.surveyor img{aspect-ratio:16/10;max-height:250px}
+.evidence-credits{font-size:12px;line-height:1.7;color:var(--ink-soft);margin-top:26px;border-top:1.5px dotted var(--line);padding-top:14px}
 .hero-intro{grid-area:intro;padding-top:10px}
 .picker-wrap{grid-area:picker}
 .plat-wrap{grid-area:plat}
@@ -2670,8 +2672,8 @@ h3{margin:30px 0 8px;font-family:var(--display);font-weight:700;font-size:20px}
  55%{opacity:1;transform:rotate(-5deg) scale(.94)}
  75%{transform:rotate(-7.5deg) scale(1.03)}
  100%{opacity:.96;transform:rotate(-6.5deg) scale(1)}}
-.plat-stamp{position:absolute;left:3.5%;bottom:31%;z-index:3;pointer-events:none;
- font-size:clamp(32px,4.4vw,58px);padding:13px 24px 10px}
+.plat-stamp{position:absolute;left:-14px;top:64px;z-index:3;pointer-events:none;
+ font-size:clamp(28px,3.4vw,44px);padding:11px 20px 9px;background:rgba(232,220,191,.72)}
 .bad{color:var(--red-dark);border-color:var(--red-dark)}
 .warn{color:var(--warn);border-color:var(--warn)}
 .ok{color:var(--ok);border-color:var(--ok)}
@@ -2876,18 +2878,17 @@ footer{padding:20px 36px 34px;font-size:13.5px;color:var(--muted-dark);
  .page-evidence section{margin:20px 24px 28px;padding:30px}
  .cartouche{position:static;width:auto;margin:8px 0 4px;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline}
  .cartouche .cart-price{margin:0 0 0 auto}
- .plat-stamp{bottom:auto;top:46%;font-size:36px}
+ .plat-stamp{bottom:auto;top:58px;left:-8px;font-size:32px}
  .compass{width:74px;height:74px;top:58px}}
 @media (max-width:759px){
  .top-nav{display:none}
  header{padding:13px 16px 12px;gap:12px}
  h1{font-size:24px}.logo{width:40px;height:40px}
  .where{display:none}
- .hero-grid{grid-template-columns:minmax(0,1fr);padding:22px 14px 4px;gap:20px;
+ .hero-grid{grid-template-columns:minmax(0,1fr);padding:18px 14px 4px;gap:16px;
   grid-template-areas:"intro" "plat" "verdict" "picker"}
  .hero-intro{padding:0 2px}
- .hero-photo-credit{display:none}
- .problem{font-size:37px;max-width:10em}
+ .problem{font-size:34px;max-width:10em}
  .pitch{font-size:15px;margin-top:13px}
  .pitch .haggle-note,.pitch-detail{display:none}
  .pitch-short{display:inline}
@@ -2905,8 +2906,8 @@ footer{padding:20px 36px 34px;font-size:13.5px;color:var(--muted-dark);
  .cartouche .cart-title{font-size:17px;margin:0}
  .cartouche p{font-size:11px;line-height:1.55}
  .cartouche .cart-price{font-size:21px;margin:0 0 0 auto}
- .plat-stamp{left:3%;bottom:auto;top:57%;font-size:clamp(25px,8.4vw,34px);
-  padding:9px 14px 7px;border-width:4px;outline-offset:-8px}
+ .plat-stamp{left:-6px;bottom:auto;top:70px;font-size:clamp(23px,7.6vw,31px);
+  padding:8px 13px 6px;border-width:4px;outline-offset:-8px}
  .verdict-card,.card{padding:20px 18px}
  section{padding:24px 16px}
  .page-papers section,.page-haggle section,.page-verdict section,
@@ -2916,6 +2917,9 @@ footer{padding:20px 36px 34px;font-size:13.5px;color:var(--muted-dark);
  .paper-state{white-space:normal;text-align:right}
  .row button,.row .btn{flex:1 1 100%}
  .chips .chip{flex:1 1 auto}
+ .photo-plate{margin-top:16px}
+ .photo-plate img{max-height:148px}
+ .photo-plate figcaption{font-size:11px;padding:6px 2px 7px}
  footer{padding:18px 16px 28px}}
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important;
@@ -2960,8 +2964,6 @@ HOME_BODY = (
     'width="1440" height="900" fetchpriority="high" '
     'alt="Aerial view of farmland divided into rectangular plots, '
     'each rectangle a separate piece of ground">'
-    '<p class="hero-photo-credit">Real plots from above: Minnesota '
-    'farmland, NASA Earth Observatory (public domain)</p>'
     '%%INTRO%%'
     '<div class="picker-wrap">' + _plot_picker(search=True) + '</div>'
     '<div class="plat-wrap"><div class="plat-sheet">'
@@ -3058,15 +3060,11 @@ PAPERS_BODY = (
 
 HAGGLE_BODY = (
     '<section id="haggle-section">'
-    '<h2>Haggle the land price with Ms. Last Price before paying</h2>'
-    '<p class="small haggle-intro">Last Price market module, integrated: argue well '
-    'and the price drops. Press <strong>DEAL</strong> to lock the '
-    'agreed price — it is then shown beside the verdict and carried '
-    'in the DO NOT PAY packet, because price vs papers is the whole '
-    'decision. Even a low price does not fix a DO NOT PAY stamp. '
-    'This haggle is for the AUSTIN-12 lot only; checking a '
-    'different lot on the map does not change the lot being '
-    'haggled here.</p>'
+     '<h2>Haggle the land price with Ms. Last Price before paying</h2>'
+    '<p class="small haggle-intro">Argue well and her price drops. '
+    'Press <strong>DEAL</strong> to lock it beside the verdict. '
+    'A low price never fixes a DO NOT PAY stamp. '
+    'This haggle is for AUSTIN-12 only.</p>'
     '<div class="haggle-card"><div class="haggle-main">'
     '<div class="haggle-prices">'
     '<div class="hp"><div class="k">Asking price · AUSTIN-12</div>'
@@ -3171,6 +3169,11 @@ EVIDENCE_BODY = (
     '<div class="sk-line mid"></div><div class="sk-line"></div>'
     '<div class="sk-line short"></div></div>'
     '<p class="sk-note">Pulling the evidence file…</p></div>'
+    '<p class="evidence-credits">Photograph attribution: '
+    'aerial farmland plots by NASA Earth Observatory, Jesse Allen '
+    '(public domain), via Wikimedia Commons; contract and pen by '
+    'Blogtrepreneur (CC BY 2.0); land surveyor by Random Guy of the '
+    'Century (CC BY-SA 3.0). Full source links are in the README.</p>'
     '%%RESET_BLOCK%%</section>')
 
 PAGE_BODIES = {"/": HOME_BODY, "/papers": PAPERS_BODY,
@@ -3263,7 +3266,7 @@ def render_page(path, host="", mode="seeded-demo"):
 <meta name="twitter:title" content="{_esc(title)}">
 <meta name="twitter:description" content="{_esc(description)}">
 <meta name="twitter:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=6">
+<link rel="stylesheet" href="/assets/app.css?v=9">
 </head><body class="page-{key}">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ink-rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs></svg>
 <div class="app">
@@ -3282,16 +3285,10 @@ def render_page(path, host="", mode="seeded-demo"):
 It never searches county records and nothing here is verified against
 them. County records search, your own surveyor, and a title
 professional, before payment.</p>
-<p class="photo-credits">Photographs, via Wikimedia Commons:
-<a href="https://commons.wikimedia.org/wiki/File:Precision_Farming_in_Minnesota_-_Natural_Colour.jpg">Minnesota farmland plots</a>
-by NASA Earth Observatory, Jesse Allen (public domain);
-<a href="https://commons.wikimedia.org/wiki/File:Legal_Contract_%26_Signature_-_Warm_Tones.jpg">contract and pen</a>
-by Blogtrepreneur (<a href="https://creativecommons.org/licenses/by/2.0">CC BY 2.0</a>);
-<a href="https://commons.wikimedia.org/wiki/File:Land_Surveyor.jpg">land surveyor</a>
-by Random Guy of the Century (<a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>).</p></footer>
+</footer>
 </div>
 <nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
-<script src="/assets/app.js?v=6" defer></script>
+<script src="/assets/app.js?v=9" defer></script>
 </body></html>'''
 
 
@@ -3309,7 +3306,7 @@ def render_404(host=""):
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="Page not found — No Pay Yet">
 <meta property="og:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=6">
+<link rel="stylesheet" href="/assets/app.css?v=9">
 </head><body class="page-404"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ink-rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs></svg><div class="app">
 <header><div class="title-row">
 <a class="brand" href="/">{LOGO_SVG}<h1>No Pay Yet</h1></a>
@@ -3320,7 +3317,7 @@ def render_404(host=""):
 if the paper is not in the file, do not pay for it.</p>
 <div class="link-cards">{nav}</div>
 </section></main></div>
-<script src="/assets/app.js?v=6" defer></script>
+<script src="/assets/app.js?v=9" defer></script>
 </body></html>'''
 
 
@@ -3409,7 +3406,7 @@ function drawMap(selected){
  // scale bar, bottom left, like the deed's chain scale
  svg+='<g font-family="IBM Plex Mono,monospace" fill="#4c402c">';
  for(let i=0;i<5;i++)svg+=`<rect x="${2.5+i*4}" y="57.6" width="4" height="1.5" fill="${i%2?'none':'#221a10'}" stroke="#221a10" stroke-width="0.35"/>`;
- svg+='<text x="2.5" y="56.2" font-size="2.7">0</text><text x="20.5" y="56.2" font-size="2.7">feet, from the survey</text></g>';
+ svg+='<text x="2.5" y="56.2" font-size="2.7">0</text><text x="20.5" y="56.2" font-size="2.7">feet</text></g>';
  // archive lots first (dashed), selected lot on top (solid ink)
  const ordered=[...all].sort((a,b)=>(a.plot_id===selected)-(b.plot_id===selected));
  ordered.forEach(p=>{
@@ -3436,7 +3433,7 @@ function drawMap(selected){
   // keep labels off the hatched middle: selected lot label sits high,
   // archive lot label sits low
   const ly=parseFloat(Y(cy))+(sel?-12.5:14.5);
-  const lx=parseFloat(X(cx))+(sel?5:-9);
+  const lx=parseFloat(X(cx))+(sel?5:-13);
   svg+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="4.3" font-weight="900" font-family="Fraunces,Georgia,serif" fill="${sel?'#221a10':'#7a6a4c'}" stroke="#e8dcbf" stroke-width="1.2" paint-order="stroke">${esc(p.plot_id)}${sel?' — this lot':' — in archive'}</text>`});
  map.innerHTML=svg;
 }
@@ -3541,9 +3538,7 @@ function renderPlotOptions(filter){
 }
 async function refresh(keep){
  const ev=await api('/api/evidence');
- if($('mode'))$('mode').textContent=ev.archive_label+(ev.mode==='live'
-  ?' Box token never enters this Sprite: the Sprites connector gateway attaches it.'
-  :' Set BOX_CONNECTION_ID on the Sprite for live Box mode.');
+ if($('mode'))$('mode').textContent=ev.archive_label;
  if(ev.last_price)renderHaggle(ev.last_price);
  plots=await api('/api/plots');
  const sel=$('plot');
