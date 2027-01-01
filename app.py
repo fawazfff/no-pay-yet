@@ -2603,9 +2603,7 @@ h3{margin:30px 0 8px;font-family:var(--display);font-weight:700;font-size:20px}
 .hero-grid{position:relative;isolation:isolate}
 .hero-photo{position:absolute;top:0;right:0;left:auto;width:min(58%,900px);
  height:100%;object-fit:cover;object-position:center 30%;
- z-index:-2;opacity:.42;filter:saturate(.62) brightness(.62);
- -webkit-mask-image:linear-gradient(to right,transparent,#000 34%);
- mask-image:linear-gradient(to right,transparent,#000 34%)}
+ z-index:-2;opacity:.42;filter:saturate(.62) brightness(.62)}
 .hero-grid::before{content:"";position:absolute;inset:0;z-index:-1;
  background:linear-gradient(to right,var(--scrim) 0,var(--scrim-soft) 46%,var(--scrim-none) 78%),
  linear-gradient(to top,var(--ground) 0,var(--scrim-none) 26%)}
