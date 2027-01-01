@@ -946,3 +946,29 @@ class MultiPageHttpTests(unittest.TestCase):
                               {"text": "x" * 5000}).encode())):
             status, _, body = self.request("POST", path, raw)
             self.assertEqual(status, 400, (path, body[:120]))
+
+
+class MorningRegressionTests(unittest.TestCase):
+    """Bugs found by aggressive live testing, 1 Jan 2027."""
+
+    def test_huge_csv_field_is_400_not_500(self):
+        big = ("doc_type,plot_id,location\ndeed,BIG-1,"
+               + "A" * 300000 + "\n").encode()
+        with self.assertRaises(ValueError):
+            npy.extract_papers("big.csv", big)
+
+    def test_far_apart_latlng_lots_do_not_overlap(self):
+        a = npy.parse_coordinates(
+            "Coordinates: (-97.7500,30.2500) (-97.7497,30.2500) "
+            "(-97.7497,30.2502) (-97.7500,30.2502)")
+        b = npy.parse_coordinates(
+            "Coordinates: (-73.9900,40.7300) (-73.9897,40.7300) "
+            "(-73.9897,40.7302) (-73.9900,40.7302)")
+        self.assertGreater(npy.polygon_area(a), 1000)
+        self.assertEqual(npy.overlap_area(a, b), 0)
+        self.assertGreater(npy.overlap_area(a, a), 1000)
+
+    def test_negative_amount_is_not_positive(self):
+        self.assertIsNone(npy._amount("-5000"))
+        self.assertIsNone(npy._amount("$-5,000"))
+        self.assertEqual(npy._amount("$5,000"), "5000.00")

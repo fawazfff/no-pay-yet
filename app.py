@@ -252,7 +252,10 @@ def _clean_coords(pts):
             and max(max(xs) - min(xs), max(ys) - min(ys)) < 0.5):
         lat0 = sum(ys) / len(ys)
         kx = 365228.0 * max(0.2, math.cos(math.radians(lat0)))
-        out = [((x - xs[0]) * kx, (y - ys[0]) * 362538.0) for x, y in out]
+        # Keep absolute position: subtracting the first marker made two
+        # lat/lng lots in different cities both start at (0,0) and
+        # falsely overlap. Same ground still overlaps; far ground does not.
+        out = [(x * kx, y * 362538.0) for x, y in out]
     return out
 
 
@@ -286,6 +289,8 @@ def _amount(raw):
     text = str(raw).strip().lower().replace("\ufeff", "")
     if not text or len(text) > 200:
         return None
+    if re.search(r"(?:^|[\s:$\u00a3\u20ac(])-[\s$\u00a3\u20ac]*\d", text):
+        return None  # a negative price/area is no price/area, not positive
     try:
         m = re.search(r"(\d+(?:\.\d+)?)\s*(?:x|by)\s*(\d+(?:\.\d+)?)"
                       r"\s*(ft|feet|m|metres?|meters?)\b", text)
@@ -492,9 +497,14 @@ def extract_papers(filename, data: bytes):
         if reader.fieldnames:
             reader.fieldnames = [str(f or "").replace("\ufeff", "")
                                  .strip() for f in reader.fieldnames]
-        rows = [r for r in reader
-                if any(isinstance(v, str) and v.strip()
-                       for v in r.values())][:MAX_RECORDS_PER_FILE]
+        try:
+            rows = [r for r in reader
+                    if any(isinstance(v, str) and v.strip()
+                           for v in r.values())][:MAX_RECORDS_PER_FILE]
+        except csv.Error:
+            raise ValueError(
+                "that CSV has a field that is too large or malformed; "
+                "paste the papers as smaller rows")
         if rows and reader.fieldnames and (
                 {"plot_id", "plot", "doc_type", "document", "seller"}
                 & {str(f).strip().lower() for f in reader.fieldnames}):
@@ -509,7 +519,7 @@ def extract_papers(filename, data: bytes):
     elif ext == ".json":
         try:
             parsed = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             parsed = None
         if isinstance(parsed, dict):
             for key in ("papers", "documents", "records"):
@@ -1879,7 +1889,7 @@ class Store:
                     any(not isinstance(c, (list, tuple)) or len(c) != 2 or
                         not all(isinstance(n, (int, float)) and
                                 not isinstance(n, bool) and
-                                math.isfinite(n) and abs(n) <= 1e7
+                                math.isfinite(n) and abs(n) <= 1e8
                                 for n in c) for c in coords)):
                 raise ValueError("coordinates must be 3 to 200 [x, y] "
                                  "finite number pairs")
@@ -3022,6 +3032,7 @@ def make_handler(store, box):
     config = store.config
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
         _head = False
 
         def log_message(self, *args):
@@ -3035,6 +3046,8 @@ def make_handler(store, box):
             elif isinstance(body, str):
                 body = body.encode()
             self.send_response(status)
+            self.send_header("Connection", "close")
+            self.close_connection = True
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -3052,9 +3065,12 @@ def make_handler(store, box):
             self.end_headers()
             if not self._head:
                 self.wfile.write(body)
+                self.wfile.flush()
 
         def _redirect(self, location):
             self.send_response(301)
+            self.send_header("Connection", "close")
+            self.close_connection = True
             self.send_header("Location", location)
             self.send_header("Content-Length", "0")
             self.end_headers()
