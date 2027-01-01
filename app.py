@@ -47,6 +47,7 @@ import re
 import math
 import struct
 import threading
+import unicodedata
 import zlib
 import urllib.error
 import urllib.parse
@@ -181,13 +182,15 @@ class Config:
 # --------------------------------------------------------------------------
 
 _TYPE_ALIASES = [
-    (r"co-?owner consent|consent of.*co-?owners?", "co_owner_consent"),
-    (r"title commitment", "title_commitment"),
-    (r"title policy", "title_policy"),
+    (r"co-?owner consent|consent of.*co-?owners?|^\s*consent\s*$",
+     "co_owner_consent"),
+    (r"title commitment|commitment for title", "title_commitment"),
+    (r"title (?:insurance )?policy|title insurance|^\s*title\s*$",
+     "title_policy"),
     (r"county record|recorded (?:deed|instrument)", "county_record"),
     (r"ownership certificate|certificate of ownership",
      "ownership_certificate"),
-    (r"survey", "survey_plan"),
+    (r"survey|\bplat\b", "survey_plan"),
     (r"deed", "deed"),
     (r"receipt", "purchase_receipt"),
     (r"\bid\b|identity|passport|driver", "seller_id"),
@@ -199,12 +202,14 @@ def doc_type_from(text, filename=""):
     # An explicit "Document: ..." line wins over words in the body.
     m = re.search(r"document(?:\s*type)?\s*[:\-]\s*([^;\n]+)", hay)
     scopes = [m.group(1)] if m else []
-    scopes.append(os.path.basename(filename or "").lower())
     # Then the opening lines only, one at a time: a receipt that merely
-    # mentions a deed further down is still a receipt.
+    # mentions a deed further down is still a receipt. The file name is
+    # last: a buyer who leaves the default file name in place while
+    # pasting a deed must not turn every paper into a survey.
     scopes += [ln.strip().lower() for ln in
                str(text or "").replace("\ufeff", "").splitlines()[:5]
                if ln.strip()]
+    scopes.append(os.path.basename(filename or "").lower())
     for scope in scopes:
         for pattern, dtype in _TYPE_ALIASES:
             if re.search(pattern, scope):
@@ -242,6 +247,12 @@ def _clean_coords(pts):
         out.pop()
     if len(out) < 3:
         return []
+    # Google-Maps order (lat, lng): latitude first, longitude beyond
+    # +/-90. Swap to (lng, lat) before the conversion below.
+    if (all(abs(x) <= 90 for x, y in out)
+            and all(90 < abs(y) <= 180 for x, y in out)
+            and any(x != int(x) or y != int(y) for x, y in out)):
+        out = [(y, x) for x, y in out]
     # Latitude/longitude boundary markers (small fractional degrees, tiny span)
     # are converted to local feet so area/overlap mean something.
     xs = [c[0] for c in out]
@@ -266,7 +277,8 @@ def parse_coordinates(text):
         return []
     text = str(text).replace("\ufeff", "")
     for line in text.splitlines():
-        if re.search(r"coordinate|boundary", line, re.I):
+        if re.search(r"coordinate|boundary|corners?|markers?|"
+                     r"boundary points", line, re.I):
             pts = [(float(x), float(y))
                    for x, y in _COORD_RE.findall(line)]
             if len(pts) < 3:
@@ -292,18 +304,23 @@ def _amount(raw):
     if re.search(r"(?:^|[\s:$\u00a3\u20ac(])-[\s$\u00a3\u20ac]*\d", text):
         return None  # a negative price/area is no price/area, not positive
     try:
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:x|by)\s*(\d+(?:\.\d+)?)"
-                      r"\s*(ft|feet|m|metres?|meters?)\b", text)
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:'|ft|feet|m|metres?|"
+                      r"meters?)?\s*(?:x|by)\s*(\d+(?:\.\d+)?)"
+                      r"\s*('|ft|feet|m|metres?|meters?)\b", text)
         if m:
             area = float(m.group(1)) * float(m.group(2))
-            if m.group(3) not in ("ft", "feet"):
+            if m.group(3) not in ("'", "ft", "feet"):
                 area *= 10.7639  # square metres -> square feet
             return str(Decimal(str(area)).quantize(Decimal("0.01")))
         m = re.search(r"([\d,]+(?:\.\d+)?)\s*(sq\.?\s*ft|"
                       r"square\s*feet|sq\.?\s*m|square\s*metres?)\b",
                       text)
         if m:
-            value = float(m.group(1).replace(",", ""))
+            raw_num = m.group(1)
+            # European thousands: 6.500 sq ft is 6500, not 6.5.
+            if re.fullmatch(r"\d{1,3}\.\d{3}", raw_num):
+                raw_num = raw_num.replace(".", "")
+            value = float(raw_num.replace(",", ""))
             if "m" in m.group(2):
                 value *= 10.7639
             return str(Decimal(str(value)).quantize(Decimal("0.01")))
@@ -337,9 +354,12 @@ def _date(raw):
         return None
     raw = str(raw).strip().strip(" .")
     raw = re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1", raw, flags=re.I)
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y",
-                "%d %B %Y", "%B %d, %Y", "%B %d %Y", "%d/%m/%y",
-                "%d-%m-%y", "%Y/%m/%d"):
+    # US papers write 12/18/2026 (month first); a day over 12 still
+    # parses day-first, so 20/06/2021 from a UK buyer works too.
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%m-%d-%Y",
+                "%d-%m-%Y", "%d %b %Y", "%d %B %Y", "%B %d, %Y",
+                "%B %d %Y", "%m/%d/%y", "%d/%m/%y", "%d-%m-%y",
+                "%Y/%m/%d", "%d.%m.%Y"):
         try:
             return datetime.strptime(raw, fmt).date().isoformat()
         except ValueError:
@@ -362,7 +382,7 @@ def normalize_plot_id(raw, fallback="unknown-plot"):
 def _split_signatories(raw):
     if not raw:
         return []
-    parts = re.split(r"[;,]|\band\b", str(raw), flags=re.I)
+    parts = re.split(r"[;,&]|\band\b", str(raw), flags=re.I)
     seen, out = set(), []
     for part in parts:
         name = part.strip(" .")
@@ -378,32 +398,45 @@ def parse_paper_text(text, filename="paper.txt"):
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     signatories = _split_signatories(_labelled(
         lines, [r"signatories", r"signed by", r"co-?owner signatories",
-                r"signatory names?"]))
+                r"signatory names?", r"signatures?", r"signed"]))
     area_raw = _labelled(lines, [r"area(?:\s*\(sq ft\))?", r"lot size",
                                  r"size of (?:the )?lot", r"size",
                                  r"land size"])
     stem = os.path.splitext(os.path.basename(filename or "paper"))[0]
+    doc_type = doc_type_from(text, filename)
+    seller = _labelled(lines, [
+        r"sellers?(?:'s)?(?:\s+name)?", r"vendors?(?:'s)?(?:\s+name)?",
+        r"assignors?(?:'s)?(?:\s+name)?",
+        r"grantors?(?:'s)?(?:\s+name)?"])
+    if not seller and doc_type == "seller_id":
+        # A driver licence transcription just says "Name: ...".
+        seller = _labelled(lines, [r"name"])
     return {
-        "doc_type": doc_type_from(text, filename),
+        "doc_type": doc_type,
         "plot_id": normalize_plot_id(
             _labelled(lines, [r"(?:lot|plot)(?:\s*(?:id|no\.?|number))?",
-                              r"(?:lot|plot) name"]),
+                              r"(?:lot|plot) name",
+                              r"parcel(?:\s*(?:id|no\.?|number))?",
+                              r"apn", r"tax parcel(?:\s*(?:id|no\.?))?",
+                              r"property (?:id|no\.?|number)"]),
             fallback=normalize_plot_id(stem)),
         "location": _labelled(lines, [r"location", r"address",
                                       r"area name", r"situate(?:d)? at",
+                                      r"situs(?: address)?",
                                       r"property (?:at|address)"]),
-        "seller": _labelled(lines, [r"seller(?:'s)?(?:\s+name)?",
-                                    r"vendor(?:'s)?(?:\s+name)?",
-                                    r"assignor(?:'s)?(?:\s+name)?",
-                                    r"grantor(?:'s)?(?:\s+name)?"]),
-        "buyer": _labelled(lines, [r"buyer(?:'s)?(?:\s+name)?",
-                                   r"assignee(?:'s)?(?:\s+name)?",
-                                   r"purchaser(?:'s)?(?:\s+name)?"]),
+        "seller": seller,
+        "buyer": _labelled(lines, [r"buyers?(?:'s)?(?:\s+name)?",
+                                   r"assignees?(?:'s)?(?:\s+name)?",
+                                   r"purchasers?(?:'s)?(?:\s+name)?",
+                                   r"grantees?(?:'s)?(?:\s+name)?"]),
         "title_holder": _labelled(lines, [
             r"title holder(?:'s)?(?:\s+name)?",
             r"registered owner(?:'s)?(?:\s+name)?",
             r"holder(?:'s)?(?:\s+name)?",
-            r"owner(?:'s)?(?:\s+name)?",
+            r"current owners?(?:'s)?(?:\s+name)?",
+            r"owners?(?:'s)?(?:\s+name)?",
+            r"insured(?: owner)?(?:'s)?(?:\s+name)?",
+            r"vesting",
             r"name of (?:the )?(?:holder|owner)"]),
         "title_no": _labelled(lines, [
             r"title (?:no\.?|number)",
@@ -411,6 +444,7 @@ def parse_paper_text(text, filename="paper.txt"):
             r"certificate (?:no\.?|number)",
             r"instrument (?:no\.?|number)",
             r"recording (?:no\.?|number)", r"file (?:no\.?|number)",
+            r"commitment (?:no\.?|number)",
             r"deed (?:no\.?|number)"]),
         "title_kind": (_labelled(lines, [r"ownership", r"land type",
                                          r"title type",
@@ -418,25 +452,29 @@ def parse_paper_text(text, filename="paper.txt"):
         "co_owner_name": _labelled(lines, [r"co-?owners?", r"owner group"]),
         "signatories": signatories,
         "surveyor": _labelled(lines, [r"surveyor(?:'s)?(?:\s+name)?",
-                                      r"prepared by"]),
+                                      r"prepared by", r"surveyed by"]),
         "surveyor_license": _labelled(lines, [
             r"surveyor (?:license|licence|reg(?:istration)?)"
             r"(?:\s*(?:no\.?|number))?",
-            r"license (?:no\.?|number)",
+            r"license (?:no\.?|number)", r"pls (?:no\.?|number)",
             r"reg(?:istration)? (?:no\.?|number)"]),
         "coordinates": parse_coordinates(text),
         "claimed_area_sqft": _amount(area_raw),
         "price_usd": _amount(_labelled(lines, [
-            r"price", r"purchase price", r"amount", r"consideration",
-            r"sum of"])),
+            r"asking price", r"purchase price", r"price", r"amount",
+            r"consideration", r"sum of"])),
         "doc_date": _date(_labelled(lines, [
-            r"date of execution", r"date of issue", r"date",
+            r"date of execution", r"date of issue", r"effective date",
+            r"closing date", r"recorded(?: on| date)?", r"date",
             r"issued(?: on)?", r"dated", r"executed(?: on)?"])),
     }
 
 
 def _field(row, *names):
-    lowered = {str(k).strip().lower(): v for k, v in row.items() if k}
+    # Realtor spreadsheets say "Seller Name", "Parcel", "Boundary
+    # Coordinates": normalise headers to snake_case before matching.
+    lowered = {re.sub(r"[^a-z0-9]+", "_", str(k).strip().lower()).strip("_"): v
+               for k, v in row.items() if k}
     for name in names:
         v = lowered.get(name)
         if v is not None and str(v).strip():
@@ -445,30 +483,47 @@ def _field(row, *names):
 
 
 def _record_to_paper(row, filename):
-    coords_raw = _field(row, "coordinates", "boundary") or ""
-    sig_raw = _field(row, "signatories") or ""
-    dtype = (_field(row, "doc_type", "document", "type") or "").lower()
+    coords_raw = _field(row, "coordinates", "boundary",
+                        "boundary_coordinates", "corners") or ""
+    sig_raw = _field(row, "signatories", "signatory_names",
+                     "signatures") or ""
+    dtype = (_field(row, "doc_type", "document_type", "document",
+                    "type") or "").lower()
     dtype = re.sub(r"[^a-z_]", "_", dtype).strip("_")
     if dtype not in DOC_TYPES:
         dtype = doc_type_from(dtype, filename)
     return {
         "doc_type": dtype,
-        "plot_id": normalize_plot_id(_field(row, "plot_id", "lot_id",
-                                            "lot", "plot")),
-        "location": _field(row, "location", "address"),
-        "seller": _field(row, "seller", "vendor", "assignor"),
-        "buyer": _field(row, "buyer", "assignee"),
-        "title_holder": _field(row, "title_holder", "holder", "owner"),
-        "title_no": _field(row, "title_no", "registration_no"),
-        "title_kind": (_field(row, "title_kind", "land_type") or "").lower() or None,
+        "plot_id": normalize_plot_id(_field(
+            row, "plot_id", "lot_id", "lot", "plot", "parcel",
+            "parcel_id", "apn", "property_id")),
+        "location": _field(row, "location", "address",
+                           "property_address"),
+        "seller": _field(row, "seller", "seller_name", "vendor",
+                         "assignor", "grantor"),
+        "buyer": _field(row, "buyer", "buyer_name", "assignee",
+                        "grantee", "purchaser"),
+        "title_holder": _field(row, "title_holder", "holder", "owner",
+                               "insured", "vesting", "current_owner"),
+        "title_no": _field(row, "title_no", "title_number",
+                           "policy_number", "policy_no",
+                           "commitment_number", "registration_no"),
+        "title_kind": (_field(row, "title_kind", "land_type",
+                              "ownership") or "").lower() or None,
         "co_owner_name": _field(row, "co_owner_name", "co_owners"),
         "signatories": _split_signatories(sig_raw),
-        "surveyor": _field(row, "surveyor"),
-        "surveyor_license": _field(row, "surveyor_license", "license_no"),
+        "surveyor": _field(row, "surveyor", "surveyor_name"),
+        "surveyor_license": _field(row, "surveyor_license",
+                                   "license_no", "license_number"),
         "coordinates": parse_coordinates(coords_raw),
-        "claimed_area_sqft": _amount(_field(row, "claimed_area_sqft", "area_sqft", "area")),
-        "price_usd": _amount(_field(row, "price_usd", "price", "amount")),
-        "doc_date": _date(_field(row, "doc_date", "date", "issued")),
+        "claimed_area_sqft": _amount(_field(
+            row, "claimed_area_sqft", "area_sqft", "area_sq_ft",
+            "area", "lot_size", "size")),
+        "price_usd": _amount(_field(row, "price_usd", "price",
+                                    "asking_price", "purchase_price",
+                                    "amount")),
+        "doc_date": _date(_field(row, "doc_date", "date", "issued",
+                                 "effective_date", "date_issued")),
     }
 
 
@@ -506,8 +561,12 @@ def extract_papers(filename, data: bytes):
                 "that CSV has a field that is too large or malformed; "
                 "paste the papers as smaller rows")
         if rows and reader.fieldnames and (
-                {"plot_id", "plot", "doc_type", "document", "seller"}
-                & {str(f).strip().lower() for f in reader.fieldnames}):
+                {"plot_id", "plot", "doc_type", "document", "seller",
+                 "document_type", "parcel", "parcel_id", "apn",
+                 "seller_name", "lot", "property_id"}
+                & {re.sub(r"[^a-z0-9]+", "_",
+                          str(f).strip().lower()).strip("_")
+                   for f in reader.fieldnames}):
             papers = []
             for row in rows:
                 paper = _record_to_paper(row, filename)
@@ -684,19 +743,36 @@ def overlap_area(a, b):
 # --------------------------------------------------------------------------
 
 def normalize_name(name):
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", "",
-                                      str(name or "").lower())).strip()
+    # Jose Garcia == José García, Mary-Jane == Mary Jane, O'Brien ==
+    # OBrien: strip accents, hyphens become spaces, apostrophes vanish.
+    text = unicodedata.normalize("NFKD", str(name or ""))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.lower().replace("'", "").replace("\u2019", "")
+    text = re.sub(r"[^a-z0-9 ]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 _TITLES = {"mr", "mrs", "miss", "ms", "dr", "hon", "rev", "the", "and",
            "of"}
 _GENERIC_NAME_TOKENS = _TITLES | {"family", "estate", "company", "limited",
-                                  "ltd", "sons", "brothers", "properties",
+                                  "ltd", "llc", "inc", "corp", "trust",
+                                  "sons", "brothers", "properties",
                                   "ventures", "unknown", "none"}
 
 
 def _name_tokens(name):
-    return [t for t in normalize_name(name).split() if t not in _TITLES]
+    tokens = []
+    for tok in normalize_name(name).split():
+        if tok in _TITLES:
+            continue
+        if tok == "trustee":
+            tok = "trust"
+        tokens.append(tok)
+    # Entity words do not identify a person: "Smith Family Trust"
+    # chains to "John Smith, Trustee". A name that is ONLY entity
+    # words ("Family") keeps them, so it still cannot chain.
+    real = [t for t in tokens if t not in _GENERIC_NAME_TOKENS]
+    return real or tokens
 
 
 def names_chain(a, b):
@@ -797,6 +873,72 @@ def plot_summary(plot_id, papers):
     }
 
 
+_US_STATES = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR",
+    "california": "CA", "colorado": "CO", "connecticut": "CT",
+    "delaware": "DE", "florida": "FL", "georgia": "GA", "hawaii": "HI",
+    "idaho": "ID", "illinois": "IL", "indiana": "IN", "iowa": "IA",
+    "kansas": "KS", "kentucky": "KY", "louisiana": "LA", "maine": "ME",
+    "maryland": "MD", "massachusetts": "MA", "michigan": "MI",
+    "minnesota": "MN", "mississippi": "MS", "missouri": "MO",
+    "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM",
+    "new york": "NY", "north carolina": "NC", "north dakota": "ND",
+    "ohio": "OH", "oklahoma": "OK", "oregon": "OR",
+    "pennsylvania": "PA", "rhode island": "RI",
+    "south carolina": "SC", "south dakota": "SD", "tennessee": "TN",
+    "texas": "TX", "utah": "UT", "vermont": "VT", "virginia": "VA",
+    "washington": "WA", "west virginia": "WV", "wisconsin": "WI",
+    "wyoming": "WY", "district of columbia": "DC",
+}
+_US_STATE_ABBRS = set(_US_STATES.values())
+
+
+def _place_key(location):
+    """(city, state) from a paper location, or (None, state)/(None, None).
+
+    Survey coordinates on a local grid start near (0,0) in every city,
+    so a Denver lot and an Austin lot 'overlap' on paper while sitting
+    a thousand miles apart. The place on the papers is what tells a
+    real double sale (same city) from two local grids (different city).
+    """
+    if not location:
+        return (None, None)
+    parts = [re.sub(r"\s+", " ", part).strip(" .")
+             for part in str(location).split(",")]
+    parts = [part for part in parts if part]
+    if not parts:
+        return (None, None)
+    last = parts[-1].lower()
+    # "Denver, CO 80211" / "Austin, Texas"
+    last = re.sub(r"\s+\d{5}(?:-\d{4})?$", "", last).strip()
+    state = _US_STATES.get(last)
+    if state is None and last.upper() in _US_STATE_ABBRS:
+        state = last.upper()
+    if state is None:
+        return (None, None)
+    city = None
+    for part in reversed(parts[:-1]):
+        low = part.lower()
+        if re.search(r"\b(lot|block|plot|unit|ste|suite)\b", low):
+            continue
+        if re.search(r"\d", part):  # street address, not a city
+            continue
+        city = low
+        break
+    return (city, state)
+
+
+def _different_place(loc_a, loc_b):
+    city_a, state_a = _place_key(loc_a)
+    city_b, state_b = _place_key(loc_b)
+    if not state_a or not state_b:
+        return False
+    if state_a != state_b:
+        return True
+    return bool(city_a and city_b and city_a != city_b)
+
+
 def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     """Verdict for one plot against its own papers + the whole archive.
 
@@ -846,8 +988,10 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     for title in titles:
         kind = (title.get("title_kind") or "").lower()
         owners = normalize_name(title.get("co_owner_name"))
-        if ("co-owned" in kind or "co owned" in kind
-                or "heirs" in kind) or \
+        if any(term in kind for term in (
+                "co-owned", "co owned", "heirs", "joint tenant",
+                "tenants in common", "community property",
+                "tenancy in common")) or \
                 (owners and owners not in ("none", "no", "na", "n a")):
             is_co_owned = True
     if is_co_owned:
@@ -897,6 +1041,7 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     # survey against survey, not just the first paper of each.
     others = group_plots([p for p in all_papers if p["plot_id"] != plot_id])
     overlaps = []
+    cross_place_warned = False
     my_title_nos = {normalize_name(t["title_no"]) for t in titles
                     if t.get("title_no")}
     for other_id, other_papers in sorted(others.items()):
@@ -922,11 +1067,28 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
             pct_exact = 100 * shared / own
             pct = round(pct_exact) if pct_exact >= 1 else \
                 round(pct_exact, 1)
-            overlaps.append({"plot_id": other_id,
-                             "location": other["location"],
-                             "overlap_sqft": round(shared, 1),
-                             "overlap_pct_of_this_plot": pct})
-            if pct_exact >= 1:
+            if pct_exact >= 1 and _different_place(
+                    summary["location"], other["location"]):
+                # Two local survey grids in different cities both start
+                # near (0,0). That is not a double sale; say so plainly
+                # instead of stamping DO NOT PAY on a clean lot.
+                note = (f"Survey coordinates overlap {other_id} "
+                        f"({other['location']}), but this lot is at "
+                        f"{summary['location']}. Local survey grids "
+                        f"start at different origins, so that overlap "
+                        f"was not counted. If both lots are really in "
+                        f"the same place, fix the location or use "
+                        f"coordinates on one shared grid.")
+                if not cross_place_warned:
+                    warn.append(note)
+                    cross_place_warned = True
+                best = None
+            else:
+                overlaps.append({"plot_id": other_id,
+                                 "location": other["location"],
+                                 "overlap_sqft": round(shared, 1),
+                                 "overlap_pct_of_this_plot": pct})
+            if best and pct_exact >= 1:
                 flag(
                     "archive_overlap",
                     f"This lot sits on ground already in your archive: "
@@ -1052,17 +1214,22 @@ _LAST_PRICE_ARGUMENTS = [
     ("papers_risk", 28,
      [r"overlap", r"double sale", r"co-?owner consent", r"no consent",
       r"name.{0,20}chain", r"title holder", r"survey", r"\bpapers?\b",
-      r"\bdeed\b", r"county records", r"title", r"risk"],
+      r"\bdeed\b", r"county records", r"title", r"risk",
+      r"\bpapeles\b", r"riesgo"],
      "you have checked the papers carefully"),
     ("competitor", 22,
      [r"other (lot|plot)", r"another (lot|plot|seller|land)",
       r"cheaper (elsewhere|there)", r"next (lot|street)",
-      r"market price", r"competitor", r"comparable", r"\bcomps?\b"],
+      r"market price", r"competitor", r"comparable", r"\bcomps?\b",
+      r"appraisal (came in )?low", r"appraised (at|for) less",
+      r"otro lote", r"mas barato"],
      "you have compared other lots"),
     ("cash_ready", 20,
      [r"cash (is )?ready", r"pay (today|now)", r"wire today",
       r"money (is )?ready", r"full payment", r"funds (are )?ready",
-      r"pre-?approved"],
+      r"pre-?approved", r"close (on )?(friday|monday|this week|fast|quick)",
+      r"quick close", r"dinero listo", r"pagar hoy",
+      r"tengo el dinero"],
      "your funds are ready"),
     ("regular", 18,
      [r"regular customer", r"\bregular\b", r"loyal", r"referral",
@@ -1079,15 +1246,17 @@ _LAST_PRICE_ARGUMENTS = [
     ("quality", 12,
      [r"poor road|bad road|no road access", r"no (water|utilities|sewer)",
       r"flood", r"too far", r"no fence", r"undeveloped",
-      r"no development"],
+      r"no development", r"closing costs", r"property taxes",
+      r"\bhoa\b", r"interest rates?", r"inspection (found|showed)"],
      "you are right about the lot"),
     ("complaint", 5,
      [r"too expensive", r"price (is )?(high|too much)",
-      r"costs? too much", r"too much"],
+      r"costs? too much", r"too much", r"muy caro", r"way over"],
      "the price is a stretch for you"),
 ]
 
-_LAST_PRICE_GREETING = [r"\bhello\b", r"\bhi\b", r"ms\.? last price",
+_LAST_PRICE_GREETING = [r"\bhello\b", r"\bhi\b", r"\bhola\b",
+                        r"ms\.? last price",
                         r"good (morning|afternoon|evening)"]
 _LAST_PRICE_WALK_AWAY = [r"i (will|am going to) (go|leave|walk away)",
                          r"forget it", r"i'?ll walk", r"walk away",
@@ -1159,7 +1328,9 @@ def last_price_view(state):
 
 
 def _lp_hits(patterns, text):
-    return any(re.search(p, text) for p in patterns)
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text)
+                     if not unicodedata.combining(c))
+    return any(re.search(p, folded) for p in patterns)
 
 
 def extract_land_offer(text):
@@ -1196,6 +1367,14 @@ def extract_land_offer(text):
             return int(m.group(1).replace(",", ""))
         except ValueError:
             return None
+    # Normal shorthand on a six-figure lot: "can you do 340?",
+    # "335?", "my max is 350". Three digits means thousands here.
+    m = re.search(r"\b(?:do|take|offer|budget|max|at)\s*\$?\s*"
+                  r"(\d{3})\b", t) or \
+        re.search(r"\$(\d{3})\b(?!\d|,)", t) or \
+        re.search(r"\b(\d{3})\s*\?\s*$", t.strip())
+    if m:
+        return int(m.group(1)) * 1000
     return None
 
 
@@ -2439,11 +2618,13 @@ PAPERS_BODY = (
     '<p class="small">Paste one paper (survey, deed, title policy, '
     'co-owner consent), choose a .txt/.csv/.json file, or drop it into '
     'the Box folder and sync from the map page. One paper per paste; '
-    'a CSV/JSON bundle can carry the whole file.</p>'
+    'a CSV/JSON bundle can carry the whole file. PDFs and photos '
+    'cannot be read here yet: type the key fields (lot or parcel, '
+    'seller, title holder, coordinates) as text.</p>'
     '<label for="paper-file">Paper file (optional)</label>'
     '<input id="paper-file" type="file" accept=".txt,.md,.csv,.json">'
     '<label for="fname">File name</label>'
-    '<input id="fname" type="text" value="new-lot-survey.txt" '
+    '<input id="fname" type="text" value="paper.txt" '
     'maxlength="200">'
     '<label for="paper">Paper text</label>'
     '<textarea id="paper" placeholder="Document: Land Survey'
@@ -2456,14 +2637,7 @@ PAPERS_BODY = (
     'Load clean AUSTIN-4 sample bundle</button></div>'
     '<p id="add-status" class="status" role="status" aria-live="polite">'
     '</p>'
-    '<h3>Demo archive</h3>'
-    '<p class="small">The seeded demo is fictional. Resetting clears '
-    'papers you added, reports and the haggle, and restores the two '
-    'seeded lots. Live Box mode has no reset.</p>'
-    '<div class="row"><button type="button" class="secondary '
-    'reset-demo">Reset seeded demo</button></div>'
-    '<p class="status reset-status" role="status" aria-live="polite"></p>'
-    '</section>')
+    '%%RESET_BLOCK%%</section>')
 
 HAGGLE_BODY = (
     '<section id="haggle-section">'
@@ -2472,7 +2646,10 @@ HAGGLE_BODY = (
     'and the price drops. Press <strong>DEAL</strong> to lock the '
     'agreed price — it is then shown beside the verdict and carried '
     'in the DO NOT PAY packet, because price vs papers is the whole '
-    'decision. Even a low price does not fix a DO NOT PAY stamp.</p>'
+    'decision. Even a low price does not fix a DO NOT PAY stamp. '
+    'This haggle is for the seeded AUSTIN-12 lot only; checking a '
+    'different lot on the map does not change the lot being '
+    'haggled here.</p>'
     '<div class="haggle-card">'
     '<div class="haggle-prices">'
     '<div class="hp"><div class="k">Asking price · AUSTIN-12</div>'
@@ -2562,18 +2739,27 @@ EVIDENCE_BODY = (
     '/api/evidence</a>.</p>'
     '<div id="evidence-body"><p class="small">Loading evidence…</p>'
     '</div>'
-    '<h3>Demo archive</h3>'
-    '<p class="small">Reset clears added papers, reports and the '
-    'haggle back to the seeded fictional archive. Live Box mode has '
-    'no reset.</p>'
-    '<div class="row"><button type="button" class="secondary '
-    'reset-demo">Reset seeded demo</button></div>'
-    '<p class="status reset-status" role="status" aria-live="polite">'
-    '</p></section>')
+    '%%RESET_BLOCK%%</section>')
 
 PAGE_BODIES = {"/": HOME_BODY, "/papers": PAPERS_BODY,
                "/haggle": HAGGLE_BODY, "/verdict": VERDICT_BODY,
                "/evidence": EVIDENCE_BODY}
+
+
+def _reset_block(mode):
+    # No dead button in live Box mode: there is nothing to reset.
+    if mode == "live":
+        return ('<h3>Archive</h3><p class="small">Live Box mode: '
+                'papers come from your Box folder and are not reset '
+                'from here.</p>')
+    return ('<h3>Demo archive</h3>'
+            '<p class="small">The seeded demo is fictional. Resetting '
+            'clears papers you added, reports and the haggle, and '
+            'restores the two seeded lots.</p>'
+            '<div class="row"><button type="button" class="secondary '
+            'reset-demo">Reset seeded demo</button></div>'
+            '<p class="status reset-status" role="status" '
+            'aria-live="polite"></p>')
 
 
 def _base_url(host):
@@ -2628,8 +2814,8 @@ def render_page(path, host="", mode="seeded-demo"):
   <a class="brand" href="/" data-plot-link>{LOGO_SVG}<h1>No Pay Yet</h1></a>
   <span class="where">Land papers, checked</span>
  </div>
- <p class="pitch">Before you pay for land, haggle the price with Ms. Last Price
- Last Price, then drop the seller's papers into Box. Your agent draws
+ <p class="pitch">Before you pay for land, haggle the price with Ms. Last Price,
+ then drop the seller's papers into Box. Your agent draws
  the lot from the survey coordinates and stamps
  <strong>DO NOT PAY</strong> if it sits on ground already in your archive,
  the names don't chain, or a paper is missing. A good price never
@@ -2637,7 +2823,7 @@ def render_page(path, host="", mode="seeded-demo"):
  <div id="mode">{_esc(archive_label(mode))}</div>
  <nav class="top-nav" aria-label="Main">{top_nav}</nav>
 </header>
-<main>{PAGE_BODIES[path]}</main>
+<main>{PAGE_BODIES[path].replace('%%RESET_BLOCK%%', _reset_block(mode))}</main>
 <footer>No Pay Yet compares papers against each other and your archive.
 It never searches county records and nothing here is verified against
 them. County records search, your own surveyor, and a title
@@ -2684,9 +2870,14 @@ const params=new URLSearchParams(location.search);
 let selectedPlot=params.get('plot')||sessionStorage.getItem('npy-plot')||'';
 function fmtUSD(n){return '$'+Number(n||0).toLocaleString('en-US')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function api(path,opts){const r=await fetch(path,opts);
- const d=await r.json().catch(()=>({}));
- if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+async function api(path,opts){
+ const isGet=!opts||!opts.method||opts.method==='GET';
+ for(let attempt=0;;attempt++){
+  try{const r=await fetch(path,opts);
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+  catch(e){if(!isGet||attempt>=1||e.message.startsWith('HTTP'))throw e;
+   await new Promise(res=>setTimeout(res,800))}}}
 function setStatus(msg){const el=$('status');if(el)el.textContent=msg}
 function syncPlotLinks(){
  document.querySelectorAll('[data-plot-link]').forEach(a=>{
@@ -2784,11 +2975,16 @@ function paperChecklist(v){
   const paper=type==='__title__'?title:byType[type];
   const label=type==='__title__'&&paper
    ?'Title paper ('+paper.doc_type.replaceAll('_',' ')+')':name;
+  const kind=(v.plot.title_kind||'').toLowerCase();
+  const coOwned=/co-?owned|joint tenant|tenants in common|community property|heirs/.test(kind)||!!v.plot.co_owner_name;
+  const notNeeded=!paper&&((type==='co_owner_consent'&&title&&!coOwned)||type==='purchase_receipt');
+  const state=paper?'In bundle':notNeeded?(type==='purchase_receipt'?'Issued at payment':'Not needed — sole owner'):'Not in bundle';
+  const whyText=notNeeded&&type==='co_owner_consent'?'Title paper shows a sole owner':why;
   return `<div class="paper-row">`+
-   `<span class="paper-mark ${paper?'yes':'no'}" aria-hidden="true">${paper?'\u2713':'\u00d7'}</span>`+
+   `<span class="paper-mark ${paper||notNeeded?'yes':'no'}" aria-hidden="true">${paper?'\u2713':notNeeded?'\u2013':'\u00d7'}</span>`+
    `<span class="paper-main"><span class="paper-name">${esc(label)}</span><br>`+
-   `<span class="paper-file">${paper?esc(paper.source_name):esc(why)}</span></span>`+
-   `<span class="paper-state ${paper?'yes':'no'}">${paper?'In bundle':'Not in bundle'}</span></div>`;
+   `<span class="paper-file">${paper?esc(paper.source_name):esc(whyText)}</span></span>`+
+   `<span class="paper-state ${paper||notNeeded?'yes':'no'}">${state}</span></div>`;
  }).join('');
 }
 async function showVerdict(){
@@ -2800,9 +2996,13 @@ async function showVerdict(){
  currentVerdict=v;
  const p=plots.find(z=>z.plot_id===id);if(p)p._overlaps=v.overlaps;
  drawMap(id);
- if($('overlap-headline'))$('overlap-headline').innerHTML=v.overlaps.length
-  ?v.overlaps.map(o=>`<strong style="color:#9b1c1c">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
-  :`<strong>No overlap:</strong> ${esc(id)} does not sit on any lot already in the archive.`;
+ const bigOverlaps=v.overlaps.filter(o=>o.overlap_pct_of_this_plot>=1);
+ const tinyOverlaps=v.overlaps.filter(o=>o.overlap_pct_of_this_plot<1);
+ if($('overlap-headline'))$('overlap-headline').innerHTML=bigOverlaps.length
+  ?bigOverlaps.map(o=>`<strong style="color:#9b1c1c">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
+  :tinyOverlaps.length
+   ?`<strong>No real overlap:</strong> ${esc(id)} touches ${tinyOverlaps.map(o=>esc(o.plot_id)+' by '+esc(o.overlap_sqft)+' sq ft ('+esc(o.overlap_pct_of_this_plot)+'%)').join(', ')} — under 1%, likely a survey rounding edge. Your surveyor should confirm the boundary markers.`
+   :`<strong>No overlap:</strong> ${esc(id)} does not sit on any lot already in the archive.`;
  const cls=v.stamp==='DO NOT PAY'?'bad':v.stamp==='CHECK FIRST'?'warn':'ok';
  const price=v.plot.price_usd?'$'+Number(v.plot.price_usd).toLocaleString('en-US'):'Not on papers';
  if(v.last_price)renderHaggle(v.last_price);
@@ -2833,7 +3033,7 @@ async function showVerdict(){
   `</div>`+
   (v.hard_flags.length?'<ul class="flags">'+(full?v.hard_flags:v.hard_flags.slice(0,3)).map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
   (!full&&v.hard_flags.length>3?`<p class="small">+${v.hard_flags.length-3} more reasons on the <a href="/verdict?plot=${encodeURIComponent(id)}">verdict page</a>.</p>`:'')+
-  (full&&v.warnings.length?'<p class="small">Warnings:</p><ul class="flags">'+v.warnings.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
+  (v.warnings.length?'<p class="small">'+(full?'Warnings:':'Check first because:')+'</p><ul class="flags">'+v.warnings.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')+
   `<p class="next-step"><strong>Next step:</strong> ${esc(v.next_step)}</p>`+
   (full?'':`<div class="row"><a class="btn secondary" href="/verdict?plot=${encodeURIComponent(id)}">Full verdict</a><a class="btn secondary" href="/papers?plot=${encodeURIComponent(id)}">Papers</a><a class="btn secondary" href="/haggle?plot=${encodeURIComponent(id)}">Haggle price</a></div>`);
 }
@@ -2944,6 +3144,7 @@ function bind(){
  const file=$('paper-file');
  if(file)file.onchange=async()=>{
   const f=file.files[0];if(!f)return;
+  if(!/\.(txt|md|csv|json)$/i.test(f.name)){$('add-status').textContent='That file type cannot be read here yet. Type the key fields from it (lot or parcel, seller, title holder, coordinates) into the paper text box, or drop it in the Box folder and sync.';file.value='';return}
   if(f.size>2*1024*1024){$('add-status').textContent='That file is over 2 MB. Paste the paper text instead.';return}
   $('fname').value=f.name;$('paper').value=await f.text();
   $('add-status').textContent=`Loaded ${f.name}. Press “Check this paper”.`};

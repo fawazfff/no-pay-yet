@@ -972,3 +972,151 @@ class MorningRegressionTests(unittest.TestCase):
         self.assertIsNone(npy._amount("-5000"))
         self.assertIsNone(npy._amount("$-5,000"))
         self.assertEqual(npy._amount("$5,000"), "5000.00")
+
+
+class NormalUserPersonaTests(unittest.TestCase):
+    """Simulated normal-user round, 1 Jan 2027 (not human testers):
+    first-time/retired/investor/daughter/sloppy/UK/realtor personas."""
+
+    def test_default_filename_does_not_turn_every_paper_into_survey(self):
+        for text, expected in (
+                ("Warranty Deed\nParcel ID: DEN-1\nGrantor: Elena Ruiz\n"
+                 "Grantee: Maya Patel\nConsideration: $425,000\n"
+                 "Date: 12/18/2026", "deed"),
+                ("Title Insurance Policy\nParcel ID: DEN-1\n"
+                 "Insured: Elena Ruiz\nPolicy Number: CO-1\n"
+                 "Effective Date: 03/14/2022", "title_policy"),
+                ("Driver License\nParcel ID: DEN-1\nName: Elena Ruiz", "seller_id"),
+                ("Purchase Receipt\nParcel ID: DEN-1\n"
+                 "Seller: Elena Ruiz", "purchase_receipt")):
+            paper = npy.parse_paper_text(text, "new-lot-survey.txt")
+            self.assertEqual(paper["doc_type"], expected, text)
+            self.assertEqual(paper["plot_id"], "DEN-1")
+        deed = npy.parse_paper_text(
+            "Warranty Deed\nParcel ID: DEN-1\nGrantor: Elena Ruiz\n"
+            "Grantee: Maya Patel\nDate: 12/18/2026", "paper.txt")
+        self.assertEqual((deed["seller"], deed["buyer"],
+                          deed["doc_date"]),
+                         ("Elena Ruiz", "Maya Patel", "2026-12-18"))
+        self.assertEqual(npy._date("20/06/2021"), "2021-06-20")
+        self.assertEqual(npy._amount("65 ft x 100 ft"), "6500.00")
+        self.assertEqual(npy._amount("6.500 sq ft"), "6500.00")
+
+    def test_denver_clean_lot_not_do_not_pay_for_austin_grid(self):
+        store, _ = seeded_store()
+        for text in (
+                "Land Survey\nParcel ID: DEN-8841\n"
+                "Property Address: 4210 W 29th Ave, Denver, CO\n"
+                "Surveyor: Tom Reed\nSurveyor License: CO-5510\n"
+                "Coordinates: (0,0) (65,0) (65,100) (0,100)\n"
+                "Lot Size: 65 ft x 100 ft\nDate: 11/02/2026",
+                "Title Insurance Policy\nParcel ID: DEN-8841\n"
+                "Property Address: 4210 W 29th Ave, Denver, CO\n"
+                "Insured: Elena Ruiz\nPolicy Number: CO-2022-8841\n"
+                "Effective Date: 03/14/2022",
+                "Warranty Deed\nParcel ID: DEN-8841\n"
+                "Grantor: Elena Ruiz\nGrantee: Maya Patel\n"
+                "Consideration: $425,000\nDate: 12/18/2026",
+                "Driver License\nParcel ID: DEN-8841\n"
+                "Name: Elena Ruiz",
+                "Purchase Receipt\nParcel ID: DEN-8841\n"
+                "Seller: Elena Ruiz\nBuyer: Maya Patel\n"
+                "Amount: $425,000\nDate: 12/18/2026"):
+            store.ingest("paper.txt", text.encode(), origin="upload")
+        verdict = store.verdict("DEN-8841")
+        self.assertEqual(verdict["stamp"], "CHECK FIRST")
+        self.assertEqual(verdict["hard_flags"], [])
+        self.assertIn("Local survey grids",
+                      " ".join(verdict["warnings"]))
+        # Same-city overlap still stamps DO NOT PAY (seeded Austin).
+        self.assertEqual(store.verdict("AUSTIN-12")["stamp"],
+                         "DO NOT PAY")
+
+    def test_joint_tenants_one_seller_needs_consent(self):
+        store, _ = seeded_store()
+        bundle = (
+            "Document: Land Survey\nLot: SAR-22\n"
+            "Location: Sarasota, Florida\nSurveyor License: FL-1\n"
+            "Coordinates: (5000,5000) (5080,5000) (5080,5125) "
+            "(5000,5125)\nArea: 10,000 sq ft\n",
+            "Document: Title Policy\nLot: SAR-22\n"
+            "Title Holder: Frank Delgado and Rosa Delgado\n"
+            "Title No: FL-2021-22\nOwnership: joint tenants\n"
+            "Date: June 2, 2021\n",
+            "Document: Warranty Deed\nLot: SAR-22\n"
+            "Seller: Frank Delgado\nBuyer: Harold Green\n"
+            "Price: $289,000\nDate: 2026-12-10\n",
+            "Document: Seller ID\nLot: SAR-22\nSeller: Frank Delgado\n",
+            "Document: Purchase Receipt\nLot: SAR-22\n"
+            "Seller: Frank Delgado\nAmount: $289,000\n")
+        for text in bundle:
+            store.ingest("paper.txt", text.encode(), origin="upload")
+        verdict = store.verdict("SAR-22")
+        self.assertEqual(verdict["stamp"], "DO NOT PAY")
+        self.assertIn("missing_co_owner_consent",
+                      verdict["gate"]["rules_fired"])
+
+    def test_accents_hyphens_and_ampersand_consent(self):
+        self.assertTrue(npy.names_chain("José García", "jose garcia"))
+        self.assertTrue(npy.names_chain("Mary Jane Watson",
+                                        "Mary-Jane Watson"))
+        self.assertTrue(npy.names_chain("Smith Family Trust",
+                                        "John Smith, Trustee"))
+        self.assertEqual(
+            len(npy._split_signatories("Jose Garcia & Maria Garcia")), 2)
+
+    def test_realtor_csv_headers(self):
+        store, _ = seeded_store()
+        csv_text = (
+            "Document Type,Parcel,Address,Seller Name,Buyer Name,"
+            "Title Holder,Policy Number,Boundary Coordinates,Lot Size,"
+            "Price,Date\n"
+            'SURVEY,NSH-5,"Nashville, Tennessee",,,,,'
+            '"(18000,0) (18080,0) (18080,100) (18000,100)",'
+            '"8,000 sq ft",,2026-11-01\n'
+            'TITLE,NSH-5,"Nashville, Tennessee",,,Dana Cole,'
+            'TN-2019-5,,,,"$240,000",2019-03-01\n'
+            'DEED,NSH-5,,Dana Cole,Ryan Park,,,,,"$240,000",'
+            '2026-12-01\n'
+            "SELLER ID,NSH-5,,Dana Cole,,,,,,,2026-12-01\n"
+            'RECEIPT,NSH-5,,Dana Cole,Ryan Park,,,,,"$240,000",'
+            '2026-12-01\n')
+        # Surveyor licence is not in the sheet: CHECK FIRST, not a
+        # fragmented UNKNOWN-PLOT bundle.
+        store.ingest("realtor-lot.csv", csv_text.encode(),
+                     origin="upload")
+        verdict = store.verdict("NSH-5")
+        self.assertIsNotNone(verdict)
+        self.assertEqual(verdict["hard_flags"], [])
+        self.assertEqual(verdict["stamp"], "CHECK FIRST")
+
+    def test_haggle_normal_shorthand_and_spanish(self):
+        self.assertEqual(
+            npy.extract_land_offer("can you do 340? thats my max"),
+            340_000)
+        self.assertEqual(npy.extract_land_offer("335?"), 335_000)
+        store, _ = seeded_store()
+        result = store.haggle(
+            "hi, can you do 340? thats my max, im preapproved and "
+            "can close friday")
+        self.assertLess(result["price"], 355_000)
+        store.haggle_reset()
+        result = store.haggle(
+            "hola, es muy caro, tengo el dinero listo para pagar hoy")
+        self.assertLess(result["price"], 380_000)
+
+    def test_live_mode_has_no_dead_reset_button_and_pitch_fixed(self):
+        live = npy.render_page("/papers", mode="live")
+        self.assertNotIn("Reset seeded demo", live)
+        self.assertIn("Live Box mode", live)
+        seeded = npy.render_page("/papers")
+        self.assertIn("Reset seeded demo", seeded)
+        home = npy.render_page("/", mode="live")
+        self.assertNotIn("Ms. Last Price\n Last Price", home)
+        self.assertIn('value="paper.txt"', live)
+
+    def test_lat_lng_google_order_and_corners_label(self):
+        pts = npy.parse_coordinates(
+            "Corners: (30.2672, -97.7431) (30.2672, -97.7428) "
+            "(30.2674, -97.7428) (30.2674, -97.7431)")
+        self.assertGreater(npy.polygon_area(pts), 100)

@@ -238,7 +238,7 @@ and the judge tamper flip are unchanged.
 ```sh
 cd no-pay-yet
 python3 app.py            # http://localhost:8080, seeded demo
-python3 -m unittest discover -s tests -v    # 60 tests, no network
+python3 -m unittest discover -s tests -v    # 71 tests, no network
 ```
 
 On a Sprite the service command is `./start.sh` (or `python3 app.py`),
@@ -347,9 +347,18 @@ seeded demo archive, sync honestly explains the connector step.
   agrees with itself and your archive: the county records search,
   independent surveyor and title professional are still owed, and
   every verdict says so.
-- Name chaining is exact-or-subset matching; a seller trading under a
-  genuinely different name will flag until the connecting paper is added.
-  That is the safe direction to be wrong.
+- Name chaining is exact-or-subset matching (accents, hyphens and
+  entity words like Family/Trust/LLC are normalised; joint tenants,
+  tenants in common and community property count as co-owned); a
+  seller trading under a genuinely different name will flag until the
+  connecting paper is added. That is the safe direction to be wrong.
+- Papers may use normal labels (Parcel ID/APN, Grantor/Grantee,
+  Insured, Effective Date, US month-first dates) and realtor CSV
+  headers (Document Type, Parcel, Seller Name, Boundary Coordinates).
+  Survey coordinates on a local grid in a different city/state from an
+  archive lot are not counted as an overlap (every local grid starts
+  near 0,0); the verdict says so as a warning instead. Same-city
+  overlap still stamps DO NOT PAY.
 - Haggling is a **typed demo fallback** in this build, labelled in the
   UI; voice runs through the Deepgram connector only when it is live.
   The haggle scoring is deterministic keywords, not a model, and a
@@ -373,7 +382,7 @@ start.sh                        service entry point (executable)
 DEMO_SCRIPT.md                  60-second demo, overlap first, tamper flip
 X_POST.md                       X post draft tagging @flydotio (placeholders)
 FORM_ANSWERS.md                 Hack-mas form answers (placeholders)
-tests/test_app.py               60 stdlib unittest tests
+tests/test_app.py               71 stdlib unittest tests
 samples/box-demo/               seeded bundles as files, ready for a Box folder
 samples/clean-lot-bundle.csv    a clean lot that stamps PAPERS IN ORDER
 state.json                      created at runtime
