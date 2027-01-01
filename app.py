@@ -2405,7 +2405,7 @@ APP_CSS = r''' *{box-sizing:border-box}
  background-color:#e9dfc6;
  background-image:radial-gradient(rgba(27,42,74,.07) 1px,transparent 1.4px);
  background-size:22px 22px}
- .app{max-width:1120px;margin:0 auto;min-height:100vh;background-color:var(--paper);
+ .app{max-width:1280px;margin:0 auto;min-height:100vh;background-color:var(--paper);
  background-image:repeating-linear-gradient(to bottom,transparent 0 27px,rgba(27,42,74,.045) 27px 28px);
  border-left:1px solid var(--line);border-right:1px solid var(--line);
  box-shadow:0 0 44px rgba(60,45,10,.22)}
@@ -2457,10 +2457,12 @@ APP_CSS = r''' *{box-sizing:border-box}
  a{color:var(--ink);text-underline-offset:3px}
  a:hover{color:var(--red)}
  /* ---- hero: plat sheet + verdict ---- */
- .hero-grid{display:grid;gap:18px;padding:20px 22px 4px;
- grid-template-columns:minmax(330px,5fr) 7fr;
- grid-template-areas:"picker plat" "verdict plat";align-items:start}
+ .hero-grid{display:grid;gap:20px 28px;padding:26px 28px 8px;
+ grid-template-columns:minmax(360px,5fr) 7fr;
+ grid-template-areas:"intro plat" "verdict plat" "picker plat";align-items:start}
  .hero-grid>*{min-width:0}
+ .hero-intro{grid-area:intro;padding-top:6px}
+ .hero-intro .problem{margin-top:0}
  .picker-wrap{grid-area:picker}
  .plat-wrap{grid-area:plat;position:sticky;top:16px}
  .verdict-card{grid-area:verdict}
@@ -2643,7 +2645,7 @@ APP_CSS = r''' *{box-sizing:border-box}
  footer{padding:14px 22px 26px;font-size:13px;color:var(--pencil);
  border-top:3px double var(--ink);margin-top:14px}
  .bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;
- max-width:1120px;background:var(--paper);border-top:2.5px solid var(--ink);
+ max-width:1280px;background:var(--paper);border-top:2.5px solid var(--ink);
  display:flex;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
  .bottom-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
  min-height:58px;justify-content:center;padding:8px 2px 7px;color:var(--pencil);
@@ -2659,7 +2661,76 @@ APP_CSS = r''' *{box-sizing:border-box}
  @media (min-width:760px){
   body{padding-bottom:0}
   .bottom-nav{display:none}
-  section{padding:26px 22px}
+  section{padding:28px}
+  header{padding:18px 28px 0}
+  footer{padding:18px 28px 30px}
+  /* tablet: two columns, plat beside the problem + stamp */
+  .hero-grid{grid-template-columns:minmax(320px,5fr) 6fr;gap:18px 22px;
+  padding:22px 28px 6px}
+  .hero-intro .problem{font-size:34px}
+  .top-nav a{padding:11px 18px 9px}
+  #paper-checklist{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+  .add-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:0 26px;align-items:start}
+  .add-grid textarea{min-height:196px}
+  .tamper-row{display:grid;grid-template-columns:1fr 1fr}
+  .cannot{display:grid;grid-template-columns:minmax(220px,4fr) 8fr;gap:8px 36px}
+  .cannot h2{margin:0}
+ }
+ @media (min-width:1100px){
+  /* desktop: full desk width, problem left, plat + stamp in view */
+  header{padding:20px 36px 0}
+  .title-row{gap:16px}
+  h1{font-size:34px}.logo{width:52px;height:52px}
+  .top-nav{gap:7px;margin-top:16px}
+  .top-nav a{padding:12px 24px 10px;font-size:13px}
+  section{padding:34px 36px}
+  footer{padding:20px 36px 34px;display:flex;gap:40px}
+  footer p{margin:0;max-width:72em}
+  .hero-grid{grid-template-columns:minmax(430px,5fr) 7fr;gap:22px 36px;
+  padding:34px 36px 10px}
+  .hero-intro{padding-top:14px}
+  .hero-intro .problem{font-size:50px;line-height:1.08;max-width:12.5em}
+  .hero-intro .pitch{font-size:16.5px;line-height:1.55;margin-top:16px}
+  .hero-intro #mode{margin-top:18px}
+  .plat-wrap{top:24px}
+  .verdict-card,.card{padding:24px}
+  #overlap-headline{font-size:24px}
+  .stamp{font-size:46px}
+  .link-cards{gap:18px}
+  .link-card{padding:22px}
+  /* papers: checklist as a 3-up file drawer, add-form split */
+  .papers-head{display:grid;grid-template-columns:minmax(300px,5fr) 7fr;
+  gap:10px 36px;align-items:end}
+  .papers-head h2{margin:0}
+  .papers-head .small{font-size:15px;margin:0}
+  .papers-picker{max-width:620px;margin-top:24px}
+  #paper-checklist{grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
+  #paper-checklist .paper-row{border:1.5px solid var(--line);position:relative;
+  background:#fffdf4;padding:16px;min-height:104px}
+  #paper-checklist .paper-row:first-child{border-top:1.5px solid var(--line);margin-top:0}
+  #paper-checklist .paper-main{padding-right:104px}
+  #paper-checklist .paper-state{position:absolute;top:16px;right:16px;
+  white-space:normal;text-align:right;max-width:100px;padding-top:2px}
+  #paper-checklist .paper-file{word-break:normal;overflow-wrap:anywhere}
+  .add-grid{grid-template-columns:minmax(300px,5fr) 7fr;gap:0 36px}
+  /* haggle: ticket left, history ledger right */
+  .haggle-intro{max-width:76em}
+  .haggle-card{display:grid;grid-template-columns:minmax(430px,7fr) 5fr;
+  gap:6px 40px;padding:28px}
+  .haggle-side{border-left:1.5px dotted var(--line);padding-left:32px}
+  .haggle-side h3{margin-top:6px}
+  /* verdict: stamp left, tamper bench right */
+  .verdict-layout{display:grid;grid-template-columns:minmax(460px,7fr) 5fr;
+  gap:10px 40px;align-items:start}
+  .verdict-layout .card .detail-rows{display:grid;
+  grid-template-columns:1fr 1fr;gap:0 28px}
+  .tamper-col h3{margin-top:6px}
+  .tamper-col .tamper-row{grid-template-columns:1fr}
+  /* evidence: two ledger columns */
+  #evidence-body{display:grid;grid-template-columns:1fr 1fr;gap:8px 40px;
+  align-items:start}
+  #evidence-body>*{min-width:0}
+  #evidence-body .ev-wide{grid-column:1/-1}
  }
  @media (max-width:759px){
   .top-nav{display:none}
@@ -2674,8 +2745,9 @@ APP_CSS = r''' *{box-sizing:border-box}
   .plat-head{font-size:8.5px;letter-spacing:.02em;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
   .plat-sheet{padding:8px 8px 2px}
   #mode{font-size:10px;line-height:1.55;padding:7px 9px;margin-top:11px}
-  .hero-grid{grid-template-columns:1fr;padding:16px 14px 2px;
-  grid-template-areas:"plat" "verdict" "picker"}
+  .hero-grid{grid-template-columns:1fr;padding:16px 14px 2px;gap:16px;
+  grid-template-areas:"intro" "plat" "verdict" "picker"}
+  .hero-intro{padding:0 2px}
   .plat-wrap{position:static}
   .verdict-card{margin-top:-26px;margin-left:6px;margin-right:6px;z-index:2}
   section{padding:20px 16px}
@@ -2722,6 +2794,7 @@ def _actions():
 
 HOME_BODY = (
     '<div class="hero-grid">'
+    '%%INTRO%%'
     '<div class="picker-wrap">' + _plot_picker(search=True) + '</div>'
     '<div class="plat-wrap"><div class="plat-sheet">'
     '<div class="plat-head"><span>Survey plat — drawn from '
@@ -2756,19 +2829,20 @@ HOME_BODY = (
     'PAY, CHECK FIRST or PAPERS IN ORDER, with reasons and the next '
     'step.</span></a>'
     '</div></section>'
-    '<section><h2>What the stamp cannot do</h2>'
+    '<section class="cannot"><h2>What the stamp cannot do</h2><div>'
     '<p>It compares papers against each other and your archive. It '
     'cannot search county records or verify boundary markers on the ground. '
     'Whatever the stamp says: county records search, your own surveyor, '
     'and a title professional, before payment.</p>'
     '<p class="small">Judges: <a href="/evidence">evidence page</a> · '
-    '<a href="/api/evidence">/api/evidence</a> JSON.</p></section>')
+    '<a href="/api/evidence">/api/evidence</a> JSON.</p></div></section>')
 
 PAPERS_BODY = (
-    '<section><h2>Papers in this bundle</h2>'
+    '<section><div class="papers-head"><h2>Papers in this bundle</h2>'
     '<p class="small">What the seller has handed over so far, paper by '
     'paper. A missing paper is not a detail. It is a reason the stamp '
-    'says DO NOT PAY.</p>' + _plot_picker() +
+    'says DO NOT PAY.</p></div>'
+    '<div class="papers-picker">' + _plot_picker() + '</div>'
     '<div id="paper-checklist"><p class="sk-note" style="margin-top:16px">Pulling the lot file…</p></div>'
     '<h3>Add a seller\'s paper</h3>'
     '<p class="small">Paste one paper (survey, deed, title policy, '
@@ -2777,16 +2851,18 @@ PAPERS_BODY = (
     'a CSV/JSON bundle can carry the whole file. PDFs and photos '
     'cannot be read here yet: type the key fields (lot or parcel, '
     'seller, title holder, coordinates) as text.</p>'
+    '<div class="add-grid"><div class="add-fields">'
     '<label for="paper-file">Paper file (optional)</label>'
     '<input id="paper-file" type="file" accept=".txt,.md,.csv,.json">'
     '<label for="fname">File name</label>'
     '<input id="fname" type="text" value="paper.txt" '
-    'maxlength="200">'
+    'maxlength="200"></div>'
+    '<div class="add-text">'
     '<label for="paper">Paper text</label>'
     '<textarea id="paper" placeholder="Document: Land Survey'
     '&#10;Lot: AUSTIN-4&#10;Location: Hyde Park, Lot 4, Austin, Texas'
     '&#10;Coordinates: (200,0) (300,0) (300,65) (200,65)'
-    '&#10;Area: 6,500 sq ft"></textarea>'
+    '&#10;Area: 6,500 sq ft"></textarea></div></div>'
     '<div class="row"><button id="add" type="button">Check this paper'
     '</button>'
     '<button id="sample-clean" type="button" class="secondary">'
@@ -2798,7 +2874,7 @@ PAPERS_BODY = (
 HAGGLE_BODY = (
     '<section id="haggle-section">'
     '<h2>Haggle the land price with Ms. Last Price before paying</h2>'
-    '<p class="small">Last Price market module, integrated: argue well '
+    '<p class="small haggle-intro">Last Price market module, integrated: argue well '
     'and the price drops. Press <strong>DEAL</strong> to lock the '
     'agreed price — it is then shown beside the verdict and carried '
     'in the DO NOT PAY packet, because price vs papers is the whole '
@@ -2806,7 +2882,7 @@ HAGGLE_BODY = (
     'This haggle is for the seeded AUSTIN-12 lot only; checking a '
     'different lot on the map does not change the lot being '
     'haggled here.</p>'
-    '<div class="haggle-card">'
+    '<div class="haggle-card"><div class="haggle-main">'
     '<div class="haggle-prices">'
     '<div class="hp"><div class="k">Asking price · AUSTIN-12</div>'
     '<div class="v" id="haggle-asking">$380,000</div></div>'
@@ -2846,17 +2922,18 @@ HAGGLE_BODY = (
     '</button>'
     '<button id="haggle-reset" type="button" class="secondary">'
     'Start haggle again</button></div>'
+    '</div><div class="haggle-side">'
     '<p class="price-vs-papers" id="haggle-agreed" hidden></p>'
     '<div id="haggle-verdict"></div>'
     '<h3>Haggle so far</h3><ul class="history" id="haggle-history">'
     '<li class="small">No rounds yet. Say hello and argue well.</li>'
-    '</ul></div>'
+    '</ul></div></div>'
     '<p class="small" style="margin-top:14px">Locked a price? '
     '<a data-plot-link href="/verdict">Read the papers stamp</a> '
     'before paying anyone.</p></section>')
 
 VERDICT_BODY = (
-    '<section><h2>The stamp</h2>'
+    '<section><div class="verdict-layout"><div class="verdict-main"><h2>The stamp</h2>'
     '<p class="small">Deterministic gate, no model, no override: any '
     'fired rule stamps DO NOT PAY. PAPERS IN ORDER still means do the '
     'county records search, your own surveyor and a title professional.</p>'
@@ -2867,7 +2944,7 @@ VERDICT_BODY = (
     'aria-hidden="true"><div class="sk-stamp"></div>'
     '<div class="sk-line mid"></div><div class="sk-line"></div></div>'
     '<p class="sk-note">Checking papers against the archive…</p></div>'
-    + _actions() + '</div>'
+    + _actions() + '</div></div><div class="tamper-col">'
     '<h3>Judge tamper test: change a paper, watch the stamp flip</h3>'
     '<p class="small">Tampering runs the same deterministic gate on a '
     'copy. The archive itself is never changed. Try it on a clean '
@@ -2890,7 +2967,7 @@ VERDICT_BODY = (
     'placeholder="(0,0) (100,0) (100,65) (0,65)">'
     '<div class="row"><button id="tamper-custom" type="button" '
     'class="secondary">Tamper with these coordinates</button></div>'
-    '<p id="tamper-result" aria-live="polite"></p></section>')
+    '<p id="tamper-result" aria-live="polite"></p></div></div></section>')
 
 EVIDENCE_BODY = (
     '<section><h2>Evidence for judges</h2>'
@@ -2949,6 +3026,25 @@ def render_page(path, host="", mode="seeded-demo"):
         f'stroke-linejoin="round" aria-hidden="true">{icon}</svg>'
         f'{label}</a>'
         for href, item_key, label, icon in NAV_ITEMS)
+    intro = f"""<p class="problem">People pay for land that was
+ <em>already sold</em> to someone else.</p>
+ <p class="pitch">Before you pay, drop the seller's papers into Box.
+ Your agent draws the lot from its survey coordinates<span
+ class="pitch-detail">, compares it with every lot you have checked
+ before, and stamps it <strong>DO NOT PAY</strong> if it sits on
+ ground already in your archive, the names don't chain, or a paper
+ is missing</span><span class="pitch-short"> and stamps it
+ <strong>DO NOT PAY</strong> if that ground is already in your
+ archive</span>. <span class="haggle-note">Haggle the
+ price with Ms. Last Price too \u2014 a good price never overrides bad
+ papers.</span></p>
+ <div id="mode">{_esc(archive_label(mode))}</div>"""
+    # Home: problem text sits in the hero grid beside the plat/stamp.
+    # Inner pages keep the compact pitch in the header.
+    header_intro = "" if path == "/" else intro
+    body = (PAGE_BODIES[path]
+            .replace("%%INTRO%%", f'<div class="hero-intro">{intro}</div>')
+            .replace("%%RESET_BLOCK%%", _reset_block(mode)))
     return f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2968,7 +3064,7 @@ def render_page(path, host="", mode="seeded-demo"):
 <meta name="twitter:title" content="{_esc(title)}">
 <meta name="twitter:description" content="{_esc(description)}">
 <meta name="twitter:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=3">
+<link rel="stylesheet" href="/assets/app.css?v=4">
 </head><body>
 <div class="app">
 <header{" class=compact" if path != "/" else ""}>
@@ -2978,29 +3074,17 @@ def render_page(path, host="", mode="seeded-demo"):
   <span class="where"><strong>Austin, Texas</strong><br>
   Survey · Deed · Title · Stamp</span>
  </div>
- <p class="problem">People pay for land that was
- <em>already sold</em> to someone else.</p>
- <p class="pitch">Before you pay, drop the seller's papers into Box.
- Your agent draws the lot from its survey coordinates<span
- class="pitch-detail">, compares it with every lot you have checked
- before, and stamps it <strong>DO NOT PAY</strong> if it sits on
- ground already in your archive, the names don't chain, or a paper
- is missing</span><span class="pitch-short"> and stamps it
- <strong>DO NOT PAY</strong> if that ground is already in your
- archive</span>. <span class="haggle-note">Haggle the
- price with Ms. Last Price too — a good price never overrides bad
- papers.</span></p>
- <div id="mode">{_esc(archive_label(mode))}</div>
+ {header_intro}
  <nav class="top-nav" aria-label="Main">{top_nav}</nav>
 </header>
-<main>{PAGE_BODIES[path].replace('%%RESET_BLOCK%%', _reset_block(mode))}</main>
-<footer>No Pay Yet compares papers against each other and your archive.
+<main>{body}</main>
+<footer><p>No Pay Yet compares papers against each other and your archive.
 It never searches county records and nothing here is verified against
 them. County records search, your own surveyor, and a title
-professional, before payment.</footer>
+professional, before payment.</p></footer>
 </div>
 <nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
-<script src="/assets/app.js?v=3" defer></script>
+<script src="/assets/app.js?v=4" defer></script>
 </body></html>'''
 
 
@@ -3018,7 +3102,7 @@ def render_404(host=""):
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="Page not found — No Pay Yet">
 <meta property="og:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=3">
+<link rel="stylesheet" href="/assets/app.css?v=4">
 </head><body><div class="app">
 <header><div class="title-row">
 <a class="brand" href="/">{LOGO_SVG}<h1>No Pay Yet</h1></a>
@@ -3029,7 +3113,7 @@ def render_404(host=""):
 if the paper is not in the file, do not pay for it.</p>
 <div class="link-cards">{nav}</div>
 </section></main></div>
-<script src="/assets/app.js?v=3" defer></script>
+<script src="/assets/app.js?v=4" defer></script>
 </body></html>'''
 
 
@@ -3272,18 +3356,18 @@ async function loadEvidence(ev){
   `<strong>Authorization header sent by app:</strong> ${ev.authorization_header_sent_by_app?'yes':'no'}<br>`+
   `<strong>Lots / papers:</strong> ${esc(ev.archive_plot_count)} / ${esc(ev.paper_count)}</p>`+
   `<p class="hash">Papers fingerprint: ${esc(ev.deterministic_gate.papers_fingerprint)}</p></div>`+
-  `<h3>Stamps in the archive</h3><table><thead><tr><th>Lot</th><th>Stamp</th></tr></thead><tbody>`+
+  `<div class="ev-block"><h3>Stamps in the archive</h3><table><thead><tr><th>Lot</th><th>Stamp</th></tr></thead><tbody>`+
   stamps.map(([id,stamp])=>`<tr><td><a href="/verdict?plot=${encodeURIComponent(id)}">${esc(id)}</a></td><td><strong>${esc(stamp)}</strong></td></tr>`).join('')+
-  `</tbody></table>`+
-  `<h3>The deterministic gate</h3><p class="small">Deterministic: ${ev.deterministic_gate.deterministic?'yes':'no'} · Model used: ${ev.deterministic_gate.model_used?'yes':'no'} · Override available: ${ev.deterministic_gate.override_available?'yes':'no'}</p>`+
+  `</tbody></table></div>`+
+  `<div class="ev-block ev-wide"><h3>The deterministic gate</h3><p class="small">Deterministic: ${ev.deterministic_gate.deterministic?'yes':'no'} · Model used: ${ev.deterministic_gate.model_used?'yes':'no'} · Override available: ${ev.deterministic_gate.override_available?'yes':'no'}</p>`+
   `<table><thead><tr><th>Rule</th><th>Stamp</th><th>What fires it</th></tr></thead><tbody>`+
   ev.deterministic_gate.rules.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.stamp)}</td><td>${esc(r.rule)}</td></tr>`).join('')+
-  `</tbody></table>`+
-  `<h3>Last Price module</h3><p>Asking ${esc(fmtUSD(ev.last_price.asking_price))} · now ${esc(fmtUSD(ev.last_price.current_price))}`+
+  `</tbody></table></div>`+
+  `<div class="ev-block"><h3>Last Price module</h3><p>Asking ${esc(fmtUSD(ev.last_price.asking_price))} · now ${esc(fmtUSD(ev.last_price.current_price))}`+
   (ev.last_price.agreed_price?` · agreed <strong>${esc(fmtUSD(ev.last_price.agreed_price))}</strong>`:' · no agreed price locked')+
   `<br><span class="small">${esc(ev.last_price.input_mode)} — ${esc(ev.last_price.voice_note)}</span></p>`+
   `<h3>Judge tamper test</h3><p class="small">${esc(ev.judge_tamper)}. Try it on the <a href="/verdict">verdict page</a>.</p>`+
-  `<p class="small">${esc(ev.registry_disclaimer)}</p>`;
+  `<p class="small">${esc(ev.registry_disclaimer)}</p></div>`;
 }
 function busy(btn,fn){return async(...args)=>{
  if(btn.disabled)return;btn.disabled=true;btn.classList.add('is-busy');
