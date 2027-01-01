@@ -377,5 +377,27 @@ FORM_ANSWERS.md                 Hack-mas form answers (placeholders)
 tests/test_app.py               71 stdlib unittest tests
 samples/box-demo/               seeded bundles as files, ready for a Box folder
 samples/clean-lot-bundle.csv    a clean lot that stamps PAPERS IN ORDER
+assets/photos/*.webp            real photographs, self-hosted (see credits)
 state.json                      created at runtime
 ```
+
+
+## Photograph credits
+
+Real photographs are mixed into the plat-and-stamp design and
+self-hosted under `assets/photos/` (no hotlinks):
+
+- Hero, behind the plat: "Precision Farming in Minnesota" aerial
+  farmland plots by NASA Earth Observatory, Jesse Allen, public
+  domain. Source:
+  https://commons.wikimedia.org/wiki/File:Precision_Farming_in_Minnesota_-_Natural_Colour.jpg
+- Papers page: "Legal Contract & Signature - Warm Tones" by
+  Blogtrepreneur, CC BY 2.0
+  (https://creativecommons.org/licenses/by/2.0). Source:
+  https://commons.wikimedia.org/wiki/File:Legal_Contract_%26_Signature_-_Warm_Tones.jpg
+- Verdict page: "Land Surveyor" by Random Guy of the Century,
+  CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0).
+  Source: https://commons.wikimedia.org/wiki/File:Land_Surveyor.jpg
+
+Images were cropped/resized/compressed to WebP for the web; the
+surveyor photograph is shared under the same CC BY-SA 3.0 licence.

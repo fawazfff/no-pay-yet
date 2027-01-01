@@ -144,6 +144,32 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+# Real, licence-safe photographs, self-hosted (credits in footer/README).
+PHOTO_ASSETS = {
+    "/assets/photos/land-plots.webp": "land-plots.webp",
+    "/assets/photos/signing-papers.webp": "signing-papers.webp",
+    "/assets/photos/surveyor.webp": "surveyor.webp",
+}
+
+
+def photo_bytes(path):
+    name = PHOTO_ASSETS.get(path)
+    if not name:
+        return None
+    try:
+        with open(os.path.join(APP_DIR, "assets", "photos", name),
+                  "rb") as fh:
+            return fh.read()
+    except OSError:
+        pass
+    try:  # text-only hosts: same photo, base64 fallback copy
+        from assets.photos_data import PHOTOS_B64
+        return base64.b64decode(PHOTOS_B64[name])
+    except Exception:
+        return None
+
+
 class Config:
     def __init__(self, env=None):
         env = os.environ if env is None else env
@@ -2398,6 +2424,7 @@ APP_CSS = r'''/* Hallmark · genre: editorial · macrostructure: plat-sheet hero
  --ok:#256b45;--warn:#9a5b08;--on-dark:#f4ecd8;--muted-dark:#c8b58d;
  --shadow:rgba(0,0,0,.45);--shadow-soft:rgba(34,26,16,.28);
  --engrave:rgba(76,64,44,.09);--engrave-2:rgba(76,64,44,.05);
+ --scrim:rgba(23,19,16,.82);--scrim-soft:rgba(23,19,16,.45);--scrim-none:rgba(23,19,16,0);
  --display:'Fraunces',Georgia,'Times New Roman',serif;
  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
@@ -2457,6 +2484,25 @@ h3{margin:30px 0 8px;font-family:var(--display);font-weight:700;font-size:20px}
  grid-template-columns:minmax(330px,4fr) minmax(0,8fr);
  grid-template-areas:"intro plat" "picker plat" "verdict verdict"}
 .hero-grid>*{min-width:0}
+.hero-grid{position:relative;isolation:isolate}
+.hero-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+ z-index:-2;filter:saturate(.8) brightness(.58)}
+.hero-grid::before{content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(to right,var(--scrim) 0,var(--scrim-soft) 46%,var(--scrim-none) 78%),
+ linear-gradient(to top,var(--ground) 0,var(--scrim-none) 26%)}
+.hero-photo-credit{position:absolute;top:10px;right:36px;margin:0;z-index:1;
+ font-family:var(--mono);font-size:11px;color:var(--on-dark);
+ background:var(--scrim-soft);padding:3px 8px}
+/* filed photograph plates on the sheet pages */
+.photo-plate{margin:22px 0 0;border:2.5px solid var(--ink);background:var(--paper);
+ padding:8px 8px 0;box-shadow:8px 8px 0 var(--shadow-soft);transform:rotate(.4deg)}
+.photo-plate img{display:block;width:100%;height:auto;object-fit:cover;aspect-ratio:4/3}
+.photo-plate figcaption{font-family:var(--mono);font-size:11.5px;line-height:1.55;
+ color:var(--ink-soft);padding:8px 2px 9px}
+.photo-plate.signing img{filter:sepia(.28) saturate(.82);aspect-ratio:16/10}
+.photo-plate.surveyor{transform:rotate(-.4deg);margin-top:28px}
+.photo-plate.surveyor img{aspect-ratio:3/2}
+.photo-credits{font-size:12px;line-height:1.7}
 .hero-intro{grid-area:intro;padding-top:10px}
 .picker-wrap{grid-area:picker}
 .plat-wrap{grid-area:plat}
@@ -2678,8 +2724,9 @@ footer{padding:20px 36px 34px;font-size:13.5px;color:var(--muted-dark);
  .add-grid textarea{min-height:210px}
  .tamper-row{display:grid;grid-template-columns:1fr 1fr}}
 @media (min-width:1100px){
- .papers-head{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);
-  gap:10px 40px;align-items:end}
+ .papers-head{display:grid;grid-template-columns:minmax(280px,4fr) minmax(0,4fr) minmax(0,5fr);
+  gap:10px 36px;align-items:start}
+ .papers-head .photo-plate{margin:0}
  .papers-picker{max-width:620px;margin-top:26px}
  #paper-checklist{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
  #paper-checklist .paper-row{border:1.5px solid var(--line);position:relative;
@@ -2723,6 +2770,7 @@ footer{padding:20px 36px 34px;font-size:13.5px;color:var(--muted-dark);
  .hero-grid{grid-template-columns:minmax(0,1fr);padding:22px 14px 4px;gap:20px;
   grid-template-areas:"intro" "plat" "verdict" "picker"}
  .hero-intro{padding:0 2px}
+ .hero-photo-credit{display:none}
  .problem{font-size:37px;max-width:10em}
  .pitch{font-size:15px;margin-top:13px}
  .pitch .haggle-note,.pitch-detail{display:none}
@@ -2792,6 +2840,12 @@ COMPASS_SVG = (
 
 HOME_BODY = (
     '<div class="hero-grid">'
+    '<img class="hero-photo" src="/assets/photos/land-plots.webp" '
+    'width="1440" height="900" fetchpriority="high" '
+    'alt="Aerial view of farmland divided into rectangular plots, '
+    'each rectangle a separate piece of ground">'
+    '<p class="hero-photo-credit">Real plots from above: Minnesota '
+    'farmland, NASA Earth Observatory (public domain)</p>'
     '%%INTRO%%'
     '<div class="picker-wrap">' + _plot_picker(search=True) + '</div>'
     '<div class="plat-wrap"><div class="plat-sheet">'
@@ -2848,7 +2902,14 @@ PAPERS_BODY = (
     '<section><div class="papers-head"><h2>Papers in this bundle</h2>'
     '<p class="small">What the seller has handed over so far, paper by '
     'paper. A missing paper is not a detail. It is a reason the stamp '
-    'says DO NOT PAY.</p></div>'
+    'says DO NOT PAY.</p>'
+    '<figure class="photo-plate signing">'
+    '<img src="/assets/photos/signing-papers.webp" width="1200" '
+    'height="900" loading="lazy" decoding="async" '
+    'alt="A fountain pen resting on a contract beside blank '
+    'signature lines">'
+    '<figcaption>The signature line is where the money moves. '
+    'Check whose name belongs there first.</figcaption></figure></div>'
     '<div class="papers-picker">' + _plot_picker() + '</div>'
     '<div id="paper-checklist"><p class="sk-note" style="margin-top:16px">Pulling the lot file…</p></div>'
     '<h3>Add a seller\'s paper</h3>'
@@ -2974,7 +3035,15 @@ VERDICT_BODY = (
     'placeholder="(0,0) (100,0) (100,65) (0,65)">'
     '<div class="row"><button id="tamper-custom" type="button" '
     'class="secondary">Tamper with these coordinates</button></div>'
-    '<p id="tamper-result" aria-live="polite"></p></div></div></section>')
+    '<p id="tamper-result" aria-live="polite"></p>'
+    '<figure class="photo-plate surveyor">'
+    '<img src="/assets/photos/surveyor.webp" width="900" height="624" '
+    'loading="lazy" decoding="async" '
+    'alt="A land surveyor looking through a total station on a '
+    'tripod in brush">'
+    '<figcaption>Papers in order still means your own surveyor on '
+    'the ground, checking the boundary markers before payment.'
+    '</figcaption></figure></div></div></section>')
 
 EVIDENCE_BODY = (
     '<section><h2>Evidence for judges</h2>'
@@ -3077,7 +3146,7 @@ def render_page(path, host="", mode="seeded-demo"):
 <meta name="twitter:title" content="{_esc(title)}">
 <meta name="twitter:description" content="{_esc(description)}">
 <meta name="twitter:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=5">
+<link rel="stylesheet" href="/assets/app.css?v=6">
 </head><body class="page-{key}">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ink-rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs></svg>
 <div class="app">
@@ -3095,10 +3164,17 @@ def render_page(path, host="", mode="seeded-demo"):
 <footer><p>No Pay Yet compares papers against each other and your archive.
 It never searches county records and nothing here is verified against
 them. County records search, your own surveyor, and a title
-professional, before payment.</p></footer>
+professional, before payment.</p>
+<p class="photo-credits">Photographs, via Wikimedia Commons:
+<a href="https://commons.wikimedia.org/wiki/File:Precision_Farming_in_Minnesota_-_Natural_Colour.jpg">Minnesota farmland plots</a>
+by NASA Earth Observatory, Jesse Allen (public domain);
+<a href="https://commons.wikimedia.org/wiki/File:Legal_Contract_%26_Signature_-_Warm_Tones.jpg">contract and pen</a>
+by Blogtrepreneur (<a href="https://creativecommons.org/licenses/by/2.0">CC BY 2.0</a>);
+<a href="https://commons.wikimedia.org/wiki/File:Land_Surveyor.jpg">land surveyor</a>
+by Random Guy of the Century (<a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>).</p></footer>
 </div>
 <nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
-<script src="/assets/app.js?v=5" defer></script>
+<script src="/assets/app.js?v=6" defer></script>
 </body></html>'''
 
 
@@ -3116,7 +3192,7 @@ def render_404(host=""):
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="Page not found — No Pay Yet">
 <meta property="og:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=5">
+<link rel="stylesheet" href="/assets/app.css?v=6">
 </head><body class="page-404"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ink-rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs></svg><div class="app">
 <header><div class="title-row">
 <a class="brand" href="/">{LOGO_SVG}<h1>No Pay Yet</h1></a>
@@ -3127,7 +3203,7 @@ def render_404(host=""):
 if the paper is not in the file, do not pay for it.</p>
 <div class="link-cards">{nav}</div>
 </section></main></div>
-<script src="/assets/app.js?v=5" defer></script>
+<script src="/assets/app.js?v=6" defer></script>
 </body></html>'''
 
 
@@ -3625,6 +3701,13 @@ def make_handler(store, box):
                     return self._send(
                         200, APP_CSS, "text/css; charset=utf-8",
                         {"Cache-Control": "public, max-age=3600"})
+                if path in PHOTO_ASSETS:
+                    data = photo_bytes(path)
+                    if data is None:
+                        return self._send(404, {"error": "not found"})
+                    return self._send(
+                        200, data, "image/webp",
+                        {"Cache-Control": "public, max-age=86400"})
                 if path == "/assets/app.js":
                     return self._send(
                         200, APP_JS, "text/javascript; charset=utf-8",
