@@ -1120,3 +1120,117 @@ class NormalUserPersonaTests(unittest.TestCase):
             "Corners: (30.2672, -97.7431) (30.2672, -97.7428) "
             "(30.2674, -97.7428) (30.2674, -97.7431)")
         self.assertGreater(npy.polygon_area(pts), 100)
+
+
+class Phase1NormalHumanTests(unittest.TestCase):
+    """Four different normal users, own data, live 1 Jan 2027:
+    Phoenix first-timer (one paste), Tulsa estate, Charlotte LLC GPS,
+    Boise husband-and-wife. Simulated, not human testers."""
+
+    def test_one_paste_whole_bundle_splits_into_papers(self):
+        store, _ = seeded_store()
+        bundle = (
+            "Here is everything the seller sent me:\n\n"
+            "Land Survey\nParcel ID: PHX-331\n"
+            "Property Address: 18th Ave, Phoenix, AZ\n"
+            "Surveyor: Dana Kim, License AZ-2211\n"
+            "Coordinates: (10000,0) (10075,0) (10075,110) (10000,110)\n"
+            "Lot Size: 8,250 sq ft\nDate: 11/10/2026\n\n"
+            "Title Insurance Policy\nParcel ID: PHX-331\n"
+            "Insured: Priya Nair\nPolicy Number: AZ-2023-331\n"
+            "Effective Date: 05/01/2023\n\n"
+            "Warranty Deed\nParcel ID: PHX-331\nGrantor: Priya Nair\n"
+            "Grantee: Maya Patel\nConsideration: $315,000\n"
+            "Date: 12/15/2026\n\n"
+            "Driver License\nParcel ID: PHX-331\nName: Priya Nair\n\n"
+            "Purchase Receipt\nParcel ID: PHX-331\nSeller: Priya Nair\n"
+            "Buyer: Maya Patel\nAmount: $315,000\nDate: 12/15/2026")
+        papers, created = store.ingest("paper.txt", bundle.encode(),
+                                       origin="upload")
+        self.assertEqual(created, 5)
+        self.assertEqual(store.verdict("PHX-331")["stamp"],
+                         "PAPERS IN ORDER")
+
+    def test_estate_executor_asks_for_authority_paper(self):
+        store, _ = seeded_store()
+        for text in (
+                "Land Survey\nLot: TUL-88\nLocation: Tulsa, Oklahoma\n"
+                "Surveyor License: OK-778\n"
+                "Coordinates: (20000,0) (20099,0) (20099,110) "
+                "(20000,110)\nArea: 0.25 acres\nDate: 2026-10-02",
+                "Title Policy\nLot: TUL-88\nLocation: Tulsa, Oklahoma\n"
+                "Title Holder: Estate of Walter Price\n"
+                "Title No: OK-2020-88\nOwnership: estate\n"
+                "Date: 2020-04-01",
+                "Warranty Deed\nLot: TUL-88\nSeller: Carol Price, "
+                "Executor of the Estate of Walter Price\n"
+                "Buyer: Harold Green\nPrice: $165,000\n"
+                "Date: 2026-12-01",
+                "Seller ID\nLot: TUL-88\nSeller: Carol Price",
+                "Purchase Receipt\nLot: TUL-88\nSeller: Carol Price\n"
+                "Amount: $165,000"):
+            store.ingest("paper.txt", text.encode(), origin="upload")
+        verdict = store.verdict("TUL-88")
+        self.assertEqual(verdict["stamp"], "CHECK FIRST")
+        self.assertIn("authority", " ".join(verdict["warnings"]))
+
+    def test_gps_lat_lng_east_of_minus_90_draws_real_size(self):
+        pts = npy.parse_coordinates(
+            "GPS corners: 35.2271,-80.8431; 35.2271,-80.8428; "
+            "35.2273,-80.8428; 35.2273,-80.8431")
+        self.assertGreater(npy.polygon_area(pts), 6000)
+        self.assertLess(npy.polygon_area(pts), 7000)
+
+    def test_husband_and_wife_one_seller_needs_consent(self):
+        store, _ = seeded_store()
+        for text in (
+                "land survey\nlot id: boise-7\nlocation: Boise, Idaho\n"
+                "surveyor license: ID-123\n"
+                "corners: (30000,0) (30075,0) (30075,100) (30000,100)\n"
+                "area: about 7,500 square feet\ndate: Dec 5th, 2026",
+                "title policy\nlot id: boise-7\n"
+                "title holder: Bob & Sue Johnson\ntitle no: ID-2019-7\n"
+                "ownership: husband and wife\ndate: June 2, 2019",
+                "warranty deed\nlot id: boise-7\nseller - bob johnson\n"
+                "price: 210k\ndate: Dec 20th, 2026",
+                "seller id\nlot id: boise-7\nseller: bob johnson",
+                "purchase receipt\nlot id: boise-7\n"
+                "seller: bob johnson\namount: 210k"):
+            store.ingest("paper.txt", text.encode(), origin="upload")
+        verdict = store.verdict("BOISE-7")
+        self.assertEqual(verdict["stamp"], "DO NOT PAY")
+        self.assertIn("missing_co_owner_consent",
+                      verdict["gate"]["rules_fired"])
+        # Both spouses on the deed: no separate consent needed.
+        store2, _ = seeded_store()
+        for text in (
+                "Land Survey\nLot: REN-3\nLocation: Reno, Nevada\n"
+                "Surveyor License: NV-5\n"
+                "Coordinates: (40000,0) (40060,0) (40060,100) "
+                "(40000,100)\nArea: 6,000 sq ft",
+                "Title Policy\nLot: REN-3\n"
+                "Title Holder: Ana Ruiz and Luis Ruiz\n"
+                "Title No: NV-2018-3\nOwnership: husband and wife\n"
+                "Date: 2018-01-01",
+                "Warranty Deed\nLot: REN-3\n"
+                "Seller: Ana Ruiz and Luis Ruiz\nPrice: $240,000\n"
+                "Date: 2026-12-01",
+                "Seller ID\nLot: REN-3\nSeller: Ana Ruiz",
+                "Purchase Receipt\nLot: REN-3\nSeller: Ana Ruiz\n"
+                "Amount: $240,000"):
+            store2.ingest("paper.txt", text.encode(), origin="upload")
+        self.assertNotIn("missing_co_owner_consent",
+                         store2.verdict("REN-3")["gate"]["rules_fired"])
+
+    def test_casual_and_retired_haggle_phrasing_moves_price(self):
+        store, _ = seeded_store()
+        result = store.haggle(
+            "hey sorry, mum and dad love it but 380 is just too much "
+            "for them, is there any wiggle room at all?")
+        self.assertLess(result["price"], 380_000)
+        store.haggle_reset()
+        result = store.haggle(
+            "Hello, we are retired and on a fixed income. Another "
+            "lot near us is cheaper. We can pay in full this week if "
+            "you can meet us at $340,000.")
+        self.assertLess(result["price"], 380_000)

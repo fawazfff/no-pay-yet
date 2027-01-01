@@ -260,7 +260,7 @@ _BARE_PAIR_RE = re.compile(
     r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))")
 
 
-def _clean_coords(pts):
+def _clean_coords(pts, lat_first=False):
     out = []
     for x, y in pts[:MAX_COORDS]:
         if not (math.isfinite(x) and math.isfinite(y)):
@@ -273,11 +273,17 @@ def _clean_coords(pts):
         out.pop()
     if len(out) < 3:
         return []
-    # Google-Maps order (lat, lng): latitude first, longitude beyond
-    # +/-90. Swap to (lng, lat) before the conversion below.
-    if (all(abs(x) <= 90 for x, y in out)
-            and all(90 < abs(y) <= 180 for x, y in out)
-            and any(x != int(x) or y != int(y) for x, y in out)):
+    # Google-Maps order (lat, lng): latitude first. East-coast US
+    # longitude (-80 in Charlotte) is inside +/-90, so "second value
+    # beyond 90" alone misses it and draws the lot a quarter of its
+    # real size. A GPS/lat label, or the Americas sign pattern
+    # (positive latitude, negative longitude), also means lat first.
+    fractional = any(x != int(x) or y != int(y) for x, y in out)
+    if fractional and all(abs(x) <= 90 for x, y in out) and (
+            all(90 < abs(y) <= 180 for x, y in out)
+            or (lat_first and all(abs(y) <= 180 for x, y in out))
+            or (all(0 < x <= 90 for x, y in out)
+                and all(-180 <= y < 0 for x, y in out))):
         out = [(y, x) for x, y in out]
     # Latitude/longitude boundary markers (small fractional degrees, tiny span)
     # are converted to local feet so area/overlap mean something.
@@ -303,14 +309,15 @@ def parse_coordinates(text):
         return []
     text = str(text).replace("\ufeff", "")
     for line in text.splitlines():
-        if re.search(r"coordinate|boundary|corners?|markers?|"
-                     r"boundary points", line, re.I):
+        if re.search(r"coordinate|boundary|corners?|markers?|gps|"
+                     r"lat(?:itude)?|boundary points", line, re.I):
             pts = [(float(x), float(y))
                    for x, y in _COORD_RE.findall(line)]
             if len(pts) < 3:
                 pts = [(float(x), float(y))
                        for x, y in _BARE_PAIR_RE.findall(line)]
-            pts = _clean_coords(pts)
+            pts = _clean_coords(pts, lat_first=bool(re.search(
+                r"gps|lat", line, re.I)))
             if len(pts) >= 3:
                 return pts
     return _clean_coords([(float(x), float(y))
@@ -419,6 +426,14 @@ def _split_signatories(raw):
     return out
 
 
+def _inline_license(text):
+    """'Surveyor: Dana Kim, License AZ-2211' on one line."""
+    m = re.search(r"\b(?:license|licence|pls|registration)"
+                  r"(?:\s*(?:no\.?|number|#))?\s*[:#]?\s*"
+                  r"([A-Za-z]{0,4}[- ]?\d[\w-]*)", str(text or ""), re.I)
+    return m.group(1) if m else None
+
+
 def parse_paper_text(text, filename="paper.txt"):
     text = str(text or "").replace("\ufeff", "")
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -483,7 +498,8 @@ def parse_paper_text(text, filename="paper.txt"):
             r"surveyor (?:license|licence|reg(?:istration)?)"
             r"(?:\s*(?:no\.?|number))?",
             r"license (?:no\.?|number)", r"pls (?:no\.?|number)",
-            r"reg(?:istration)? (?:no\.?|number)"]),
+            r"reg(?:istration)? (?:no\.?|number)"])
+            or _inline_license(text),
         "coordinates": parse_coordinates(text),
         "claimed_area_sqft": _amount(area_raw),
         "price_usd": _amount(_labelled(lines, [
@@ -551,6 +567,40 @@ def _record_to_paper(row, filename):
         "doc_date": _date(_field(row, "doc_date", "date", "issued",
                                  "effective_date", "date_issued")),
     }
+
+
+_PAPER_HEADING_RE = re.compile(
+    r"^\s*(?:document(?:\s*type)?\s*[:\-]\s*)?"
+    r"(land survey|survey plan|survey|plat|"
+    r"title insurance policy|title policy|title commitment|"
+    r"commitment for title|county record|ownership certificate|"
+    r"certificate of ownership|warranty deed|quitclaim deed|deed|"
+    r"co-?owner consent|consent of co-?owners?|"
+    r"driver'?s? licen[cs]e|seller id|identity document|"
+    r"purchase receipt|receipt)\s*[:\-]?\s*$", re.I)
+
+
+def _split_paper_bundle(text):
+    """A seller often sends every paper in one message/file, each under
+    its own heading. Split that into one paper per heading instead of
+    reading the whole bundle as whichever paper came first (which
+    stamped a complete Phoenix bundle DO NOT PAY for a 'missing' deed
+    and title that were right there in the paste)."""
+    lines = str(text or "").splitlines()
+    starts = [i for i, ln in enumerate(lines)
+              if _PAPER_HEADING_RE.match(ln.strip(" #*"))]
+    if len(starts) < 2:
+        return None
+    sections = []
+    for j, start in enumerate(starts):
+        end = starts[j + 1] if j + 1 < len(starts) else len(lines)
+        section = "\n".join(lines[start:end]).strip()
+        # A real paper section names its lot/parcel; a heading merely
+        # mentioned in prose does not start a new paper.
+        if re.search(r"^\s*(?:lot|plot|parcel|apn|property)"
+                     r"\b[^:\n]*[:\-]", section, re.I | re.M):
+            sections.append(section)
+    return sections if len(sections) >= 2 else None
 
 
 def extract_papers(filename, data: bytes):
@@ -627,9 +677,17 @@ def extract_papers(filename, data: bytes):
                 paper["_paper_sha256"] = sha256_hex(canonical.encode())
                 papers.append(paper)
     if papers is None:
-        paper = parse_paper_text(text, filename)
-        paper["_paper_sha256"] = file_digest
-        papers = [paper]
+        sections = _split_paper_bundle(text)
+        if sections:
+            papers = []
+            for section in sections:
+                paper = parse_paper_text(section, filename)
+                paper["_paper_sha256"] = sha256_hex(section.encode())
+                papers.append(paper)
+        else:
+            paper = parse_paper_text(text, filename)
+            paper["_paper_sha256"] = file_digest
+            papers = [paper]
     return papers
 
 
@@ -965,6 +1023,31 @@ def _different_place(loc_a, loc_b):
     return bool(city_a and city_b and city_a != city_b)
 
 
+def _holder_persons(holder):
+    """Named people on a title: 'Bob & Sue Johnson' is two holders,
+    'Smith & Sons LLC' / 'Miller Family' is one entity."""
+    holder = str(holder or "").strip()
+    if not re.search(r"&|\band\b", holder, re.I):
+        return []
+    if re.search(r"\b(llc|inc|corp|company|sons|brothers|family|"
+                 r"trust|estate|properties|ventures|holdings)\b",
+                 holder, re.I):
+        return []
+    parts = [p.strip(" .,") for p in
+             re.split(r"&|\band\b", holder, flags=re.I) if p.strip()]
+    if len(parts) < 2:
+        return []
+    # Shared surname: Bob & Sue Johnson -> Bob Johnson, Sue Johnson.
+    surname = parts[-1].split()[-1] if parts[-1].split() else ""
+    persons = []
+    for part in parts:
+        words = part.split()
+        if len(words) == 1 and surname and words[0] != surname:
+            part = f"{part} {surname}"
+        persons.append(part)
+    return persons
+
+
 def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
     """Verdict for one plot against its own papers + the whole archive.
 
@@ -1010,17 +1093,30 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
         flag("missing_title", "No title paper at all: no title policy, title "
                     "commitment, county record or ownership certificate.")
     # Co-owned land is decided by the title paper, not by a stray consent.
-    is_co_owned = False
+    # Two named holders ("Bob & Sue Johnson"), husband-and-wife and
+    # tenancy-by-the-entirety count too: one spouse selling alone with
+    # no consent stamped PAPERS IN ORDER before this.
+    holder_persons = []
+    for title in titles:
+        holder_persons += _holder_persons(title.get("title_holder"))
+    is_co_owned = len(holder_persons) >= 2
     for title in titles:
         kind = (title.get("title_kind") or "").lower()
         owners = normalize_name(title.get("co_owner_name"))
         if any(term in kind for term in (
                 "co-owned", "co owned", "heirs", "joint tenant",
                 "tenants in common", "community property",
-                "tenancy in common")) or \
+                "tenancy in common", "husband and wife", "entirety",
+                "married couple", "spouses", "joint ownership",
+                "multiple owners")) or \
                 (owners and owners not in ("none", "no", "na", "n a")):
             is_co_owned = True
-    if is_co_owned:
+    # A deed signed by every named holder needs no separate consent.
+    deed_covers_all = bool(holder_persons) and any(
+        all(names_chain(person, deed.get("seller"))
+            for person in holder_persons)
+        for deed in deeds if deed.get("seller"))
+    if is_co_owned and not deed_covers_all:
         consents = [p for p in mine if p["doc_type"] == "co_owner_consent"]
         best = max((len(_split_signatories("; ".join(
             p.get("signatories") or []))) for p in consents), default=0)
@@ -1142,6 +1238,23 @@ def check_plot(plot_id, papers, all_papers, mode="seeded-demo"):
                         f"({p['source_name']}). Recycled papers, new lot name.")
             break
 
+    for deed in deeds:
+        seller_text = (deed.get("seller") or "").lower()
+        role = next((r for r in ("executor", "executrix",
+                                 "administrator", "personal representative",
+                                 "trustee", "manager", "managing member",
+                                 "officer", "president",
+                                 "attorney-in-fact", "power of attorney",
+                                 "guardian") if r in seller_text), None)
+        if role:
+            warn.append(
+                f"Deed is signed by "
+                f"{'an' if role[0] in 'aeiou' else 'a'} {role}. "
+                f"Ask for the paper that "
+                f"gives them authority to sell (probate letters, LLC "
+                f"authority, trust or power-of-attorney paper) and "
+                f"have your title professional check it.")
+            break
     if "seller_id" not in types:
         warn.append("No seller ID in the bundle. See the original and "
                     "match the name to the deed yourself.")
@@ -1267,6 +1380,9 @@ _LAST_PRICE_ARGUMENTS = [
      "you may bring more business"),
     ("pity", 12,
      [r"student", r"tight budget", r"\bbroke\b", r"please",
+      r"fixed income", r"retired", r"pension", r"all my savings",
+      r"first-time buyer", r"wiggle room", r"any flexibility",
+      r"meet (us|me) at", r"come down", r"best (you can|price)",
       r"children|kids", r"help me", r"first (lot|home|land)"],
      "you asked politely"),
     ("quality", 12,
@@ -2914,8 +3030,9 @@ PAPERS_BODY = (
     '<div id="paper-checklist"><p class="sk-note" style="margin-top:16px">Pulling the lot file…</p></div>'
     '<h3>Add a seller\'s paper</h3>'
     '<p class="small">Paste one paper (survey, deed, title policy, '
-    'co-owner consent), choose a .txt/.csv/.json file, or drop it into '
-    'the Box folder and sync from the map page. One paper per paste; '
+    'co-owner consent) or the whole bundle in one paste with each '
+    'paper under its own heading, choose a .txt/.csv/.json file, or '
+    'drop it into the Box folder and sync from the map page. '
     'a CSV/JSON bundle can carry the whole file. PDFs and photos '
     'cannot be read here yet: type the key fields (lot or parcel, '
     'seller, title holder, coordinates) as text.</p>'
@@ -2947,7 +3064,7 @@ HAGGLE_BODY = (
     'agreed price — it is then shown beside the verdict and carried '
     'in the DO NOT PAY packet, because price vs papers is the whole '
     'decision. Even a low price does not fix a DO NOT PAY stamp. '
-    'This haggle is for the seeded AUSTIN-12 lot only; checking a '
+    'This haggle is for the AUSTIN-12 lot only; checking a '
     'different lot on the map does not change the lot being '
     'haggled here.</p>'
     '<div class="haggle-card"><div class="haggle-main">'
@@ -3018,7 +3135,7 @@ VERDICT_BODY = (
     'copy. The archive itself is never changed. Try it on a clean '
     'lot: move its coordinates onto an archive lot, or put a '
     'stranger\'s name on the deed, and PAPERS IN ORDER flips to '
-    'DO NOT PAY. On the seeded AUSTIN-12, use the last button to '
+    'DO NOT PAY. On AUSTIN-12, use the last button to '
     'fix all three faults at once.</p>'
     '<div class="tamper-row">'
     '<button id="tamper-onto" type="button" class="secondary">Tamper: '

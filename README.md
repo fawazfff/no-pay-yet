@@ -230,7 +230,7 @@ and the judge tamper flip are unchanged.
 ```sh
 cd no-pay-yet
 python3 app.py            # http://localhost:8080, seeded demo
-python3 -m unittest discover -s tests -v    # 71 tests, no network
+python3 -m unittest discover -s tests -v    # 76 tests, no network
 ```
 
 On a Sprite the service command is `./start.sh` (or `python3 app.py`),
@@ -347,6 +347,16 @@ seeded demo archive, sync honestly explains the connector step.
 - Papers may use normal labels (Parcel ID/APN, Grantor/Grantee,
   Insured, Effective Date, US month-first dates) and realtor CSV
   headers (Document Type, Parcel, Seller Name, Boundary Coordinates).
+  The whole bundle can be pasted in one go with each paper under its
+  own heading (Land Survey / Title Insurance Policy / Warranty Deed /
+  Driver License / Purchase Receipt) and is split into papers. GPS
+  corners in Google lat,lng order work east of -90 longitude too
+  (Charlotte, not just Austin). Two named title holders, husband-and-
+  wife and tenancy-by-the-entirety count as co-owned: one spouse
+  selling alone with no consent stamps DO NOT PAY, a deed signed by
+  both holders needs no separate consent. A deed signed by an
+  executor, trustee, LLC manager or attorney-in-fact stamps CHECK
+  FIRST until the authority paper (probate/LLC/trust/POA) is checked.
   Survey coordinates on a local grid in a different city/state from an
   archive lot are not counted as an overlap (every local grid starts
   near 0,0); the verdict says so as a warning instead. Same-city
@@ -374,7 +384,7 @@ start.sh                        service entry point (executable)
 DEMO_SCRIPT.md                  60-second demo, overlap first, tamper flip
 X_POST.md                       X post draft tagging @flydotio (placeholders)
 FORM_ANSWERS.md                 Hack-mas form answers (placeholders)
-tests/test_app.py               71 stdlib unittest tests
+tests/test_app.py               76 stdlib unittest tests
 samples/box-demo/               seeded bundles as files, ready for a Box folder
 samples/clean-lot-bundle.csv    a clean lot that stamps PAPERS IN ORDER
 assets/photos/*.webp            real photographs, self-hosted (see credits)
