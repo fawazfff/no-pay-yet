@@ -193,33 +193,25 @@ a stamp, not a score.
 
 ## Design reference
 
-Home screen layout copied from a Pinterest real-estate app design:
-https://fr.pinterest.com/pin/803751864791924776/ (Real Estate App
-design — clean white home screen, map prominent at the top, featured
-listing card overlapping the map, smart search/filter bar, minimal
-bottom navigation, trustworthy minimal style). Layout, hierarchy,
-spacing and component style only, recreated in CSS/SVG; no images or
-assets copied from the reference.
+The interface is a county-clerk stamp desk, not a SaaS dashboard:
+manila folder-tab navigation, a survey plat sheet (grid in feet,
+north arrow, boundary-marker squares) with the overlap hatched in
+red ink and a big "60% SAME GROUND" callout, a rubber-stamp verdict
+(double-ruled, slightly rotated, pressed in with a stamp animation),
+typewriter labels, ledger dotted rows, and paper texture in CSS.
+Ink navy, stamp red and paper cream throughout; serif headlines,
+mono labels, system sans body. No gradients-as-decoration, no emoji
+icons, no external assets.
 
-What was copied, and how it maps onto No Pay Yet:
-
-- **Clean white, phone-first column** (600px max, system sans, one
-  deep-green accent) instead of the old cream survey-sheet look.
-- **Map prominent at the top** — the survey lot map is the hero,
-  full-bleed, drawn from boundary coordinates with plain map blocks and
-  roads; red ground still marks the overlap.
-- **Featured listing card overlapping the map** — the verdict card
-  sits over the map's bottom edge with the overlap headline, the
-  DO NOT PAY / CHECK FIRST / PAPERS IN ORDER stamp, and listing-style
-  detail rows (lot, location, seller, price, drawn size, papers
-  checked), then the reasons and next step.
-- **Smart search/filter bar** above the map — search by lot, place
-  or stamp, with the lot picker directly under it.
-- **Listing detail rows** — the paper checklist (survey, deed, title
-  paper, co-owner consent, seller ID, receipt) reads as detail rows:
-  present or not in bundle, with the file name when present.
-- **Minimal bottom navigation** — Map / Papers / Price / Verdict /
-  Evidence, fixed, icon plus label.
+The first screen pitches the problem before the solution — "People
+pay for land that was already sold to someone else." — then the plat
+and the DO NOT PAY stamp are visible without scrolling, on desktop
+(two columns: lot file + verdict beside the plat) and on a phone
+(problem, plat, stamp, then the lot picker; bottom navigation,
+tap targets at least 44px). Subpages use a compact header so their
+own content leads. Buttons press like a stamp (offset shadow
+collapses), sync/check actions show a busy spinner and skeleton
+states, and motion respects `prefers-reduced-motion`.
 
 It is a real multi-page website, not one long page: `/` (Home/Map),
 `/papers`, `/haggle`, `/verdict` and `/evidence` are separate pages

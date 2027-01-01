@@ -2227,28 +2227,28 @@ def render_report_html(report):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}</title>
 <meta name="description" content="Stamped land-papers verdict for {_esc(plot['plot_id'])}: {_esc(v['stamp'])}. Not verified against county records.">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#1b2a4a">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}">
 <meta property="og:description" content="Price vs papers, side by side. Nothing here is verified against county records.">
 <meta property="og:image" content="/og.png">
 <style>
  body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
- color:#17211b;max-width:780px;margin:0 auto;padding:24px 18px 48px;
- line-height:1.5;background:#fff}}
+ color:#1b2a4a;max-width:780px;margin:0 auto;padding:24px 18px 48px;
+ line-height:1.5;background:#fbf6e7}}
  h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:30px 0 8px;
- border-bottom:2px solid #17211b;padding-bottom:4px}}
+ border-bottom:2px solid #1b2a4a;padding-bottom:4px}}
  .stamp{{display:inline-block;font-family:ui-monospace,monospace;font-weight:700;
- font-size:30px;letter-spacing:2px;padding:8px 18px;border:4px solid;
+ font-size:34px;letter-spacing:2px;padding:8px 18px;border:4.5px solid;outline:1.5px solid currentColor;outline-offset:-9px;
  border-radius:6px;transform:rotate(-2deg);margin:16px 0}}
- .bad{{color:#9b1c1c;border-color:#9b1c1c}} .warn{{color:#92580a;border-color:#92580a}}
- .ok{{color:#14532d;border-color:#14532d}}
+ .bad{{color:#b3231b;border-color:#b3231b}} .warn{{color:#92580a;border-color:#92580a}}
+ .ok{{color:#1e5c3a;border-color:#1e5c3a}}
  table{{width:100%;border-collapse:collapse;font-size:14px}}
- th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8e2}}
+ th,td{{text-align:left;padding:7px 8px;border-bottom:1.5px dotted #d8c9a3}}
  .hash{{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}}
- .note{{background:#fffaf0;border:1px solid #e5d9ae;border-radius:12px;padding:10px 14px}}
+ .note{{background:#f4ecd4;border:1.5px dashed #c9ae6d;padding:10px 14px}}
  button{{font:inherit;font-weight:600;padding:10px 18px;border-radius:12px;
- border:1px solid #14532d;background:#14532d;color:#fff;cursor:pointer;min-height:44px}}
+ border:1.5px solid #1b2a4a;background:#1b2a4a;color:#fbf6e7;cursor:pointer;min-height:48px}}
  @media print{{button{{display:none}}}}
 </style></head><body>
 <h1>{_esc(plot['plot_id'])}{(' — ' + _esc(plot['location'])) if plot.get('location') else ''}</h1>
@@ -2281,42 +2281,47 @@ licensed surveyor, and a title professional, before payment.</p>
 
 # --------------------------------------------------------------------------
 # Web UI: a real multi-page site (Home/Map, Papers, Haggle, Verdict,
-# Evidence), clean white and phone-first, modelled on a real-estate app
-# home screen (see README design reference). Survey map is the hero, the
-# verdict card overlaps it like a featured listing, papers are detail
-# rows, bottom navigation on phones. CSS/SVG only, no external assets.
+# Evidence) dressed as a county-clerk stamp desk: manila folder tabs,
+# survey plat sheet with hatched overlap, rubber-stamp verdict in red
+# ink, typewriter labels, paper texture. Problem first, plat map and
+# stamp are the first-screen wow, bottom navigation on phones.
+# CSS/SVG only, no external assets.
 # --------------------------------------------------------------------------
 
 LOGO_SVG = (
     '<svg class="logo" viewBox="0 0 48 48" role="img" '
     'aria-label="No Pay Yet logo">'
-    '<rect x="2" y="2" width="44" height="44" rx="11" fill="#14532d"/>'
-    '<polygon points="11,34 11,14 27,14 27,34" fill="none" '
-    'stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>'
-    '<polygon points="21,34 21,20 37,20 37,34" fill="#9b1c1c" '
-    'fill-opacity="0.85" stroke="#ffffff" stroke-width="3" '
+    '<rect x="2" y="2" width="44" height="44" fill="#1b2a4a"/>'
+    '<rect x="5.5" y="5.5" width="37" height="37" fill="none" '
+    'stroke="#fbf6e7" stroke-width="1.4"/>'
+    '<polygon points="11,35 11,13 28,13 28,35" fill="none" '
+    'stroke="#fbf6e7" stroke-width="2.6" stroke-linejoin="round"/>'
+    '<polygon points="21,35 21,20 38,20 38,35" fill="#b3231b" '
+    'fill-opacity="0.92" stroke="#fbf6e7" stroke-width="2.6" '
     'stroke-linejoin="round"/>'
-    '<circle cx="11" cy="14" r="2.6" fill="#ffffff"/>'
-    '<circle cx="37" cy="34" r="2.6" fill="#ffffff"/></svg>')
+    '<circle cx="11" cy="13" r="2.4" fill="#fbf6e7"/>'
+    '<circle cx="38" cy="35" r="2.4" fill="#fbf6e7"/></svg>')
 
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
-    '<rect x="2" y="2" width="44" height="44" rx="11" fill="#14532d"/>'
-    '<polygon points="11,34 11,14 27,14 27,34" fill="none" '
-    'stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>'
-    '<polygon points="21,34 21,20 37,20 37,34" fill="#9b1c1c" '
-    'fill-opacity="0.85" stroke="#ffffff" stroke-width="3" '
+    '<rect x="2" y="2" width="44" height="44" fill="#1b2a4a"/>'
+    '<rect x="5.5" y="5.5" width="37" height="37" fill="none" '
+    'stroke="#fbf6e7" stroke-width="1.4"/>'
+    '<polygon points="11,35 11,13 28,13 28,35" fill="none" '
+    'stroke="#fbf6e7" stroke-width="2.6" stroke-linejoin="round"/>'
+    '<polygon points="21,35 21,20 38,20 38,35" fill="#b3231b" '
+    'fill-opacity="0.92" stroke="#fbf6e7" stroke-width="2.6" '
     'stroke-linejoin="round"/>'
-    '<circle cx="11" cy="14" r="2.6" fill="#ffffff"/>'
-    '<circle cx="37" cy="34" r="2.6" fill="#ffffff"/></svg>')
+    '<circle cx="11" cy="13" r="2.4" fill="#fbf6e7"/>'
+    '<circle cx="38" cy="35" r="2.4" fill="#fbf6e7"/></svg>')
 
 
 def og_png():
-    """1200x630 social card drawn in code: green ground, white plot
+    """1200x630 social card drawn in code: ink-navy ground, cream plot
     outline, red overlap. No external image asset to go stale."""
     width, height = 1200, 630
-    green, white, red, cream = (20, 83, 45), (255, 255, 255), \
-        (155, 28, 28), (243, 247, 243)
+    green, white, red, cream = (27, 42, 74), (253, 250, 240), \
+        (179, 35, 27), (251, 246, 231)
     rows = []
     for y in range(height):
         row = bytearray()
@@ -2382,164 +2387,303 @@ NAV_ITEMS = [
      '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
 ]
 
-APP_CSS = r'''
- *{box-sizing:border-box}
+APP_CSS = r''' *{box-sizing:border-box}
  html{scroll-behavior:smooth}
  @view-transition{navigation:auto}
- ::view-transition-old(root){animation:page-out .18s ease both}
- ::view-transition-new(root){animation:page-in .28s ease both}
- @keyframes page-out{to{opacity:0;transform:translateY(-6px)}}
- @keyframes page-in{from{opacity:0;transform:translateY(10px)}}
- body{margin:0;padding-bottom:92px;background:#eef1ee;color:#17211b;
- font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
- font-size:16px;line-height:1.45}
- .app{max-width:600px;margin:0 auto;background:#fff;min-height:100vh;
- box-shadow:0 0 0 1px #dde3dd}
- header{padding:18px 20px 14px;background:#fff}
- .title-row{display:flex;align-items:center;gap:12px}
- .logo{width:44px;height:44px;flex:0 0 auto;transition:transform .25s ease}
- a.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#17211b}
- a.brand:hover .logo{transform:rotate(-4deg) scale(1.05)}
- h1{margin:0;font-size:28px;line-height:1.1;letter-spacing:-.02em;font-weight:800}
- .where{font-size:13px;color:#5c6a60;margin-left:auto;text-align:right}
- .pitch{margin:10px 0 0;font-size:15px;color:#33413a;max-width:34em}
- #mode{font-size:12.5px;line-height:1.45;margin-top:14px;padding:10px 12px;
- border:1px solid #e5d9ae;border-radius:12px;background:#fffaf0;color:#5a4b16}
- .top-nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
- .top-nav a{padding:7px 11px;border-radius:999px;border:1px solid #dfe5df;
- color:#33413a;text-decoration:none;font-size:13.5px;font-weight:600;
- transition:background .18s ease,color .18s ease,transform .18s ease}
- .top-nav a:hover{background:#f3f7f3;transform:translateY(-1px)}
- .top-nav a:active{transform:scale(.97)}
- .top-nav a.active{background:#14532d;border-color:#14532d;color:#fff}
- main{padding:0 0 8px}
- section{padding:18px 20px}
- h2{margin:0 0 6px;font-size:21px;letter-spacing:-.01em}
- h3{margin:22px 0 6px;font-size:17px}
- .small{font-size:13px;color:#5c6a60}
- .searchbar{background:#fff;border:1px solid #dfe5df;border-radius:16px;
- padding:12px;box-shadow:0 6px 20px rgba(23,33,27,.08);position:relative;z-index:3}
- .searchbar label{font-size:13px;font-weight:600;color:#33413a;display:block;margin:0 0 8px}
- .search-field{display:flex;align-items:center;gap:8px;border:1px solid #d7ded7;
- border-radius:12px;padding:0 12px;background:#fbfcfb;transition:border-color .18s ease,box-shadow .18s ease}
- .search-field:focus-within{border-color:#14532d;box-shadow:0 0 0 3px rgba(20,83,45,.15)}
- .search-field svg{flex:0 0 auto;color:#7a877e}
- .search-field input{border:0;background:transparent;padding:12px 0;width:100%;min-width:0;flex:1;
- font:inherit;font-size:15px;outline:none;color:#17211b}
+ ::view-transition-old(root){animation:page-out .16s ease both}
+ ::view-transition-new(root){animation:page-in .26s cubic-bezier(.2,.8,.3,1) both}
+ @keyframes page-out{to{opacity:0;transform:translateY(-5px)}}
+ @keyframes page-in{from{opacity:0;transform:translateY(9px)}}
+ :root{--ink:#1b2a4a;--ink-soft:#3c4a68;--red:#b3231b;--red-dark:#8c1a14;
+ --paper:#fbf6e7;--paper-2:#f4ecd4;--manila:#e7d6a8;--manila-dark:#c9ae6d;
+ --pencil:#6f6450;--line:#d8c9a3;--ok:#1e5c3a;--warn:#92580a;
+ --serif:Georgia,'Iowan Old Style','Times New Roman',serif;
+ --mono:ui-monospace,'SF Mono',Menlo,Consolas,'Courier New',monospace;
+ --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+ body{margin:0;padding-bottom:86px;color:var(--ink);font-family:var(--sans);
+ font-size:16px;line-height:1.5;
+ background-color:#e9dfc6;
+ background-image:radial-gradient(rgba(27,42,74,.07) 1px,transparent 1.4px);
+ background-size:22px 22px}
+ .app{max-width:1120px;margin:0 auto;min-height:100vh;background-color:var(--paper);
+ background-image:repeating-linear-gradient(to bottom,transparent 0 27px,rgba(27,42,74,.045) 27px 28px);
+ border-left:1px solid var(--line);border-right:1px solid var(--line);
+ box-shadow:0 0 44px rgba(60,45,10,.22)}
+ /* ---- clerk-desk header ---- */
+ header{padding:16px 22px 0;border-bottom:3px double var(--ink)}
+ .title-row{display:flex;align-items:center;gap:13px}
+ .logo{width:46px;height:46px;flex:0 0 auto;transition:transform .25s cubic-bezier(.2,1.4,.4,1)}
+ a.brand{display:flex;align-items:center;gap:13px;text-decoration:none;color:var(--ink)}
+ a.brand:hover .logo{transform:rotate(-5deg) scale(1.06)}
+ a.brand:active .logo{transform:rotate(2deg) scale(.94)}
+ h1{margin:0;font-family:var(--serif);font-size:31px;line-height:1;
+ letter-spacing:.01em;font-weight:700;text-transform:uppercase}
+ .desk-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;
+ text-transform:uppercase;color:var(--red);margin-top:4px}
+ .where{margin-left:auto;text-align:right;font-family:var(--mono);font-size:11px;
+ letter-spacing:.14em;text-transform:uppercase;color:var(--pencil);line-height:1.7}
+ .where strong{color:var(--ink)}
+ .problem{font-family:var(--serif);font-size:clamp(26px,3.6vw,38px);line-height:1.12;
+ font-weight:700;letter-spacing:-.01em;margin:20px 0 0;max-width:17em}
+ .problem em{font-style:normal;color:var(--red);
+ text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+ .pitch{margin:10px 0 0;font-size:15.5px;color:var(--ink-soft);max-width:58em}
+ .pitch strong{color:var(--ink)}
+ .pitch-short{display:none}
+ #mode{font-family:var(--mono);font-size:11.5px;line-height:1.6;letter-spacing:.02em;
+ margin:13px 0 0;padding:8px 12px;border:1.5px dashed var(--manila-dark);
+ background:rgba(231,214,168,.35);color:#5a4b16}
+ .top-nav{display:flex;gap:5px;flex-wrap:wrap;margin-top:14px}
+ .top-nav a{padding:10px 16px 8px;min-height:44px;display:inline-flex;align-items:center;
+ background:var(--manila);border:1px solid var(--manila-dark);border-bottom:0;
+ border-radius:9px 14px 0 0;color:var(--ink-soft);text-decoration:none;
+ font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:.12em;
+ text-transform:uppercase;transition:background .16s ease,color .16s ease,transform .16s ease}
+ .top-nav a:hover{background:#efdfb4;transform:translateY(-2px)}
+ .top-nav a:active{transform:translateY(1px) scale(.98)}
+ .top-nav a.active{background:var(--paper);color:var(--red);
+ box-shadow:inset 0 3px 0 var(--red)}
+ header.compact{padding-bottom:14px}
+ header.compact .problem{display:none}
+ header.compact .pitch{font-size:14px;margin-top:8px}
+ header.compact #mode{margin-top:10px}
+ main{padding:0 0 10px}
+ section{padding:22px}
+ h2{margin:0 0 8px;font-family:var(--serif);font-size:25px;line-height:1.15}
+ h2::before{content:"";display:block;width:44px;height:4px;background:var(--red);margin-bottom:10px}
+ h3{margin:26px 0 8px;font-family:var(--mono);font-size:13px;font-weight:700;
+ letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
+ .small{font-size:13.5px;color:var(--pencil)}
+ a{color:var(--ink);text-underline-offset:3px}
+ a:hover{color:var(--red)}
+ /* ---- hero: plat sheet + verdict ---- */
+ .hero-grid{display:grid;gap:18px;padding:20px 22px 4px;
+ grid-template-columns:minmax(330px,5fr) 7fr;
+ grid-template-areas:"picker plat" "verdict plat";align-items:start}
+ .hero-grid>*{min-width:0}
+ .picker-wrap{grid-area:picker}
+ .plat-wrap{grid-area:plat;position:sticky;top:16px}
+ .verdict-card{grid-area:verdict}
+ .plat-sheet{background:#fdfaf0;border:1.5px solid var(--ink);padding:10px 10px 4px;
+ box-shadow:6px 6px 0 rgba(27,42,74,.16);transform:rotate(-.35deg)}
+ .plat-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;
+ font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+ color:var(--ink-soft);padding:2px 2px 8px;border-bottom:1px solid var(--line)}
+ .plat-head strong{color:var(--red)}
+ #map{display:block;width:100%;height:auto;background:#f7f1dc;animation:map-in .5s ease both}
+ @keyframes map-in{from{opacity:0}}
+ .map-caption{margin:0;padding:10px 4px 8px;font-size:13px;color:var(--pencil)}
+ .searchbar{background:var(--paper-2);border:1.5px solid var(--ink);
+ box-shadow:5px 5px 0 rgba(27,42,74,.14);padding:14px;position:relative}
+ .searchbar::before{content:"LOT FILE";position:absolute;top:-11px;left:12px;
+ background:var(--manila);border:1px solid var(--manila-dark);padding:1px 9px;
+ font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.2em;color:var(--ink)}
+ .searchbar label{font-family:var(--mono);font-size:11.5px;font-weight:700;
+ letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);
+ display:block;margin:2px 0 8px}
+ .search-field{display:flex;align-items:center;gap:8px;border:1.5px solid var(--ink);
+ padding:0 12px;background:#fffdf4;transition:box-shadow .16s ease}
+ .search-field:focus-within{box-shadow:3px 3px 0 rgba(179,35,27,.35)}
+ .search-field svg{flex:0 0 auto;color:var(--pencil)}
+ .search-field input[type=text]{border:0;min-height:0;box-shadow:none;padding:13px 0}
+ .search-field input{border:0;background:transparent;padding:13px 0;width:100%;min-width:0;flex:1;
+ font:inherit;font-size:15px;outline:none;color:var(--ink)}
  select,textarea,input[type=text],input[type=file]{font:inherit;width:100%;padding:12px;
- border:1px solid #d7ded7;border-radius:12px;background:#fbfcfb;color:#17211b}
- select:focus,textarea:focus,input[type=text]:focus{outline:2px solid rgba(20,83,45,.35);outline-offset:1px}
- textarea{min-height:130px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
- label{font-size:14px;font-weight:600;display:block;margin:14px 0 6px}
- .hero{padding:4px 0 0}
- .hero .searchbar{margin:0 20px}
- .map-wrap{margin-top:14px;overflow:hidden}
- #map{display:block;width:100%;height:auto;background:#e9efe8;animation:map-in .5s ease both}
- @keyframes map-in{from{opacity:0;transform:scale(1.015)}}
- #map polygon{transition:fill-opacity .3s ease}
- .map-caption{margin:0;padding:12px 20px 0;font-size:13px;color:#5c6a60}
- .verdict-card{position:relative;z-index:2;margin:-34px 16px 4px;background:#fff;
- border:1px solid #e2e8e2;border-radius:20px;padding:18px;
- box-shadow:0 14px 34px rgba(23,33,27,.14);animation:card-in .45s ease both}
- @keyframes card-in{from{opacity:0;transform:translateY(14px)}}
- .card{border:1px solid #e2e8e2;border-radius:20px;padding:18px;background:#fff;
- box-shadow:0 10px 26px rgba(23,33,27,.08);animation:card-in .45s ease both}
- #overlap-headline{font-size:16px;margin:0 0 6px;line-height:1.4;overflow-wrap:anywhere}
- .stamp{display:inline-block;font-weight:800;font-size:25px;letter-spacing:.06em;
- padding:6px 14px;border:3px solid;border-radius:10px;margin:10px 0 4px;
- animation:stamp-in .45s cubic-bezier(.2,1.6,.4,1) both}
- @keyframes stamp-in{0%{opacity:0;transform:rotate(-7deg) scale(1.7)}
- 60%{opacity:1;transform:rotate(-1deg) scale(.96)}
- 100%{opacity:1;transform:rotate(-1.5deg) scale(1)}}
- .bad{color:#9b1c1c;border-color:#9b1c1c}.warn{color:#92580a;border-color:#92580a}
- .ok{color:#14532d;border-color:#14532d}
- .detail-rows{margin:14px 0 4px;border-top:1px solid #edf0ed}
- .detail-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;
- border-bottom:1px solid #edf0ed;font-size:14.5px}
- .detail-row .k{color:#5c6a60;flex:0 0 auto}
+ border:1.5px solid var(--ink);border-radius:2px;background:#fffdf4;color:var(--ink);
+ min-height:48px}
+ select{font-family:var(--mono);font-weight:700;font-size:15px;cursor:pointer}
+ select:focus,textarea:focus,input[type=text]:focus{outline:none;
+ box-shadow:3px 3px 0 rgba(179,35,27,.35)}
+ textarea{min-height:140px;font-family:var(--mono);font-size:13px;line-height:1.6}
+ label{font-size:14px;font-weight:600;display:block;margin:16px 0 6px}
+ .verdict-card,.card{background:#fffdf4;border:1.5px solid var(--ink);
+ box-shadow:6px 6px 0 rgba(27,42,74,.15);padding:18px;position:relative;
+ animation:card-in .45s cubic-bezier(.2,.8,.3,1) both}
+ @keyframes card-in{from{opacity:0;transform:translateY(12px)}}
+ .verdict-card.checking #verdict,.verdict-card.checking #overlap-headline{opacity:.35}
+ #verdict,#overlap-headline{transition:opacity .2s ease}
+ #overlap-headline{font-family:var(--serif);font-size:21px;font-weight:700;
+ margin:0 0 4px;line-height:1.3;overflow-wrap:anywhere}
+ #overlap-headline strong{color:var(--red)}
+ .stamp{display:inline-block;font-family:var(--mono);font-weight:800;
+ font-size:clamp(30px,6vw,42px);letter-spacing:.07em;line-height:1.05;
+ padding:9px 18px 7px;border:4.5px solid;border-radius:4px;margin:14px 0 6px;
+ outline:1.5px solid currentColor;outline-offset:-9px;
+ mix-blend-mode:multiply;background:rgba(179,35,27,.05);
+ text-shadow:1.5px 1.5px 0 rgba(179,35,27,.22);
+ animation:stamp-in .5s cubic-bezier(.2,1.5,.35,1) both}
+ @keyframes stamp-in{0%{opacity:0;transform:rotate(-8deg) scale(1.85)}
+ 55%{opacity:1;transform:rotate(-1deg) scale(.94)}
+ 75%{transform:rotate(-2.4deg) scale(1.03)}
+ 100%{opacity:.96;transform:rotate(-1.8deg) scale(1)}}
+ .bad{color:var(--red);border-color:var(--red)}
+ .warn{color:var(--warn);border-color:var(--warn);background:rgba(146,88,10,.05);
+ text-shadow:1.5px 1.5px 0 rgba(146,88,10,.22)}
+ .ok{color:var(--ok);border-color:var(--ok);background:rgba(30,92,58,.05);
+ text-shadow:1.5px 1.5px 0 rgba(30,92,58,.22)}
+ .detail-rows{margin:16px 0 4px}
+ .detail-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;
+ border-bottom:1.5px dotted var(--line);font-size:14.5px}
+ .detail-row .k{font-family:var(--mono);font-size:11px;font-weight:700;
+ letter-spacing:.13em;text-transform:uppercase;color:var(--pencil);
+ flex:0 0 auto;padding-top:3px}
  .detail-row .v{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
- .flags{margin:12px 0;padding-left:20px}
- .flags li{margin:7px 0;overflow-wrap:anywhere}
- .next-step{background:#f3f7f3;border-radius:12px;padding:12px 14px;margin:14px 0 0}
- .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
- button,.btn{font:inherit;font-weight:600;padding:12px 16px;min-height:48px;border-radius:12px;
- border:1px solid #14532d;background:#14532d;color:#fff;cursor:pointer;flex:1 1 auto;
- text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;
- transition:transform .15s ease,box-shadow .15s ease,background .15s ease,opacity .15s ease}
- button:hover,.btn:hover{box-shadow:0 6px 16px rgba(20,83,45,.25);transform:translateY(-1px)}
- button:active,.btn:active{transform:scale(.97)}
- button.secondary,.btn.secondary{background:#fff;color:#17211b;border-color:#cfd8cf}
- button:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
- :focus-visible{outline:3px solid rgba(20,83,45,.45);outline-offset:2px}
- #status,.status{white-space:pre-wrap;font-size:14px;margin:12px 0 0;overflow-wrap:anywhere}
+ .flags{margin:12px 0;padding:0;list-style:none}
+ .flags li{margin:0;padding:9px 0 9px 26px;position:relative;overflow-wrap:anywhere;
+ border-bottom:1.5px dotted var(--line);font-size:15px}
+ .flags li::before{content:"×";position:absolute;left:2px;top:6px;
+ font-family:var(--mono);font-weight:800;font-size:19px;color:var(--red)}
+ .flags.warn-list li::before{content:"!";color:var(--warn);left:5px}
+ .next-step{background:var(--paper-2);border-left:5px solid var(--red);
+ padding:12px 14px;margin:16px 0 0;font-size:15px}
+ .row{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin-top:18px}
+ button,.btn{font-family:var(--mono);font-size:13px;font-weight:700;
+ letter-spacing:.06em;text-transform:uppercase;padding:13px 16px;min-height:50px;
+ border-radius:3px;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);
+ cursor:pointer;flex:1 1 150px;text-align:center;text-decoration:none;
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ box-shadow:3px 3px 0 rgba(27,42,74,.35);
+ transition:transform .12s ease,box-shadow .12s ease,background .15s ease,opacity .15s ease}
+ button:hover,.btn:hover{background:#24365e;transform:translate(-1px,-1px);
+ box-shadow:4px 4px 0 rgba(27,42,74,.35);color:var(--paper)}
+ button:active,.btn:active{transform:translate(2px,2px) scale(.985);
+ box-shadow:0 0 0 rgba(27,42,74,.35)}
+ button.secondary,.btn.secondary{background:#fffdf4;color:var(--ink)}
+ button.secondary:hover,.btn.secondary:hover{background:var(--paper-2);color:var(--ink)}
+ button:disabled{opacity:.42;cursor:default;transform:none;box-shadow:2px 2px 0 rgba(27,42,74,.2)}
+ button.is-busy{opacity:.75;cursor:wait}
+ button.is-busy::after{content:"";width:15px;height:15px;flex:0 0 auto;border-radius:50%;
+ border:2.5px dashed currentColor;animation:spin .7s linear infinite}
+ @keyframes spin{to{transform:rotate(360deg)}}
+ :focus-visible{outline:3px solid rgba(179,35,27,.55);outline-offset:2px}
+ #status,.status{white-space:pre-wrap;font-family:var(--mono);font-size:13px;
+ line-height:1.6;margin:14px 0 0;overflow-wrap:anywhere}
+ #status:not(:empty),.status:not(:empty){border:1.5px dashed var(--manila-dark);
+ background:rgba(231,214,168,.3);padding:9px 12px}
  #status:empty,.status:empty{margin:0}
- .paper-row{display:flex;gap:12px;align-items:flex-start;padding:12px 0;
- border-bottom:1px solid #edf0ed;animation:page-in .35s ease both}
- .paper-row:first-child{border-top:1px solid #edf0ed;margin-top:12px}
- .paper-mark{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:flex;
- align-items:center;justify-content:center;font-size:14px;font-weight:800;margin-top:1px}
- .paper-mark.yes{background:#e3efe4;color:#14532d}
- .paper-mark.no{background:#f9e7e7;color:#9b1c1c}
+ .skeleton{padding:6px 0}
+ .sk-line{height:15px;background:var(--manila);opacity:.55;margin:11px 0;
+ animation:sk-pulse 1.1s ease-in-out infinite alternate}
+ .sk-line.short{width:46%}.sk-line.mid{width:72%}
+ .sk-stamp{width:230px;max-width:80%;height:56px;border:4px solid var(--manila-dark);
+ margin:16px 0;transform:rotate(-1.8deg);animation:sk-pulse 1.1s ease-in-out infinite alternate}
+ @keyframes sk-pulse{from{opacity:.3}to{opacity:.75}}
+ .sk-note{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+ text-transform:uppercase;color:var(--pencil)}
+ .paper-row{display:flex;gap:13px;align-items:flex-start;padding:13px 2px;
+ border-bottom:1.5px dotted var(--line);animation:page-in .35s ease both}
+ .paper-row:first-child{border-top:1.5px dotted var(--line);margin-top:14px}
+ .paper-mark{flex:0 0 auto;width:30px;height:30px;border:2px solid;display:flex;
+ align-items:center;justify-content:center;font-family:var(--mono);
+ font-size:17px;font-weight:800;margin-top:1px;transform:rotate(-3deg);
+ mix-blend-mode:multiply}
+ .paper-mark.yes{color:var(--ok);border-color:var(--ok);background:rgba(30,92,58,.06)}
+ .paper-mark.no{color:var(--red);border-color:var(--red);background:rgba(179,35,27,.06)}
  .paper-main{flex:1;min-width:0}
- .paper-name{font-weight:600;font-size:15px;overflow-wrap:anywhere}
- .paper-file{font-size:12.5px;color:#5c6a60;word-break:break-all}
- .paper-state{font-size:13px;font-weight:600;white-space:nowrap;padding-top:3px}
- .paper-state.yes{color:#14532d}.paper-state.no{color:#9b1c1c}
- .haggle-card{border:1px solid #e2e8e2;border-radius:20px;padding:18px;
- background:#fffdf7;box-shadow:0 10px 26px rgba(23,33,27,.08);animation:card-in .45s ease both}
- .haggle-prices{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 4px}
- .haggle-prices .hp{flex:1 1 140px;min-width:0}
- .haggle-prices .k{font-size:12.5px;color:#5c6a60;font-weight:600}
- .haggle-prices .v{font-size:24px;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
- #haggle-reply{background:#f3f7f3;border-radius:12px;padding:12px 14px;
- margin:14px 0 0;font-size:15px;overflow-wrap:anywhere}
- .price-vs-papers{background:#fffaf0;border:1px solid #e5d9ae;border-radius:12px;
- padding:10px 14px;margin:12px 0 0;font-size:14.5px;overflow-wrap:anywhere}
- #haggle-deal{background:#9b1c1c;border-color:#9b1c1c;font-size:17px;letter-spacing:.04em}
- #haggle-deal:hover{box-shadow:0 6px 16px rgba(155,28,28,.3)}
- .meter{height:10px;border-radius:999px;background:#e9efe8;overflow:hidden;margin:8px 0 2px}
- .meter-fill{height:100%;border-radius:999px;background:#14532d;width:100%;
+ .paper-name{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
+ .paper-file{font-family:var(--mono);font-size:12px;color:var(--pencil);word-break:break-all}
+ .paper-state{font-family:var(--mono);font-size:11px;font-weight:700;
+ letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding-top:5px}
+ .paper-state.yes{color:var(--ok)}.paper-state.no{color:var(--red)}
+ .haggle-card{border:1.5px solid var(--ink);padding:20px;background:#fffdf4;
+ box-shadow:6px 6px 0 rgba(27,42,74,.15);animation:card-in .45s ease both;position:relative}
+ .haggle-card::before{content:"PRICE TICKET";position:absolute;top:-11px;left:14px;
+ background:var(--manila);border:1px solid var(--manila-dark);padding:1px 9px;
+ font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.2em}
+ .haggle-prices{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 4px}
+ .haggle-prices .hp{flex:1 1 150px;min-width:0;border-bottom:1.5px dotted var(--line);padding-bottom:8px}
+ .haggle-prices .k{font-family:var(--mono);font-size:11px;font-weight:700;
+ letter-spacing:.13em;text-transform:uppercase;color:var(--pencil)}
+ .haggle-prices .v{font-family:var(--serif);font-size:34px;font-weight:700;
+ letter-spacing:-.01em;overflow-wrap:anywhere}
+ #haggle-reply{background:var(--paper-2);border-left:5px solid var(--ink);
+ padding:13px 15px;margin:16px 0 0;font-size:15.5px;overflow-wrap:anywhere}
+ .price-vs-papers{background:rgba(231,214,168,.4);border:1.5px dashed var(--manila-dark);
+ padding:11px 14px;margin:14px 0 0;font-size:14.5px;overflow-wrap:anywhere}
+ #haggle-deal{background:var(--red);border-color:var(--red-dark);font-size:15px;
+ box-shadow:3px 3px 0 rgba(140,26,20,.4)}
+ #haggle-deal:hover{background:#c62a20;box-shadow:4px 4px 0 rgba(140,26,20,.4)}
+ #haggle-deal:active{box-shadow:0 0 0 rgba(140,26,20,.4)}
+ .meter{height:14px;border:1.5px solid var(--ink);background:#fffdf4;overflow:hidden;margin:8px 0 2px}
+ .meter-fill{height:100%;background:var(--ink);width:100%;
  transition:width .6s cubic-bezier(.2,.8,.3,1),background .3s ease}
- .meter-fill.low{background:#9b1c1c}
- .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
- .chip{flex:0 1 auto;min-height:40px;padding:8px 13px;border-radius:999px;
- background:#fff;color:#14532d;border-color:#b9cfbc;font-size:13.5px}
+ .meter-fill.low{background:var(--red)}
+ .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+ .chip{flex:0 1 auto;min-height:44px;padding:9px 14px;border-radius:999px;
+ background:#fffdf4;color:var(--ink);border:1.5px solid var(--ink);
+ font-size:12px;box-shadow:2px 2px 0 rgba(27,42,74,.3)}
+ .chip:hover{background:var(--paper-2);color:var(--ink)}
  .history{margin:14px 0 0;padding:0;list-style:none}
- .history li{border-top:1px solid #edf0ed;padding:10px 0;font-size:14px;overflow-wrap:anywhere}
- .history .said{font-weight:600}
+ .history li{border-top:1.5px dotted var(--line);padding:11px 0;font-size:14.5px;overflow-wrap:anywhere}
+ .history .said{font-family:var(--mono);font-size:11px;font-weight:700;
+ letter-spacing:.1em;text-transform:uppercase;color:var(--pencil)}
  .tamper-row{display:flex;flex-direction:column;gap:10px;margin-top:14px}
- .tamper-row button{text-align:left;justify-content:flex-start}
+ .tamper-row button{text-align:left;justify-content:flex-start;flex:none}
  #tamper-result{white-space:pre-wrap;font-size:14.5px;overflow-wrap:anywhere}
- .link-cards{display:grid;gap:10px;margin-top:14px}
- .link-card{display:block;border:1px solid #e2e8e2;border-radius:16px;padding:14px 16px;
- text-decoration:none;color:#17211b;background:#fff;
- transition:transform .18s ease,box-shadow .18s ease}
- .link-card:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(23,33,27,.12)}
- .link-card:active{transform:scale(.98)}
- .link-card strong{display:block;font-size:16px}
- .link-card span{font-size:13.5px;color:#5c6a60}
+ #tamper-result:not(:empty){border:1.5px dashed var(--manila-dark);
+ background:rgba(231,214,168,.3);padding:12px 14px;margin-top:16px}
+ .link-cards{display:grid;gap:12px;margin-top:16px}
+ @media (min-width:760px){.link-cards{grid-template-columns:repeat(3,1fr)}}
+ .link-card{display:block;border:1.5px solid var(--ink);padding:16px;
+ text-decoration:none;color:var(--ink);background:#fffdf4;position:relative;
+ box-shadow:4px 4px 0 rgba(27,42,74,.14);
+ transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
+ .link-card:hover{transform:translate(-2px,-2px);background:var(--paper-2);
+ box-shadow:6px 6px 0 rgba(27,42,74,.16);color:var(--ink)}
+ .link-card:active{transform:translate(2px,2px) scale(.99);box-shadow:0 0 0 rgba(27,42,74,.14)}
+ .link-card strong{display:block;font-family:var(--serif);font-size:18px;margin-bottom:4px}
+ .link-card strong .no{font-family:var(--mono);color:var(--red);font-size:14px;margin-right:6px}
+ .link-card span{font-size:13.5px;color:var(--pencil)}
  table{width:100%;border-collapse:collapse;font-size:14px}
- th,td{text-align:left;padding:8px;border-bottom:1px solid #e2e8e2;vertical-align:top;overflow-wrap:anywhere}
- .hash{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}
- a{color:#14532d}
- footer{padding:8px 20px 20px;font-size:13px;color:#5c6a60}
+ th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+ color:var(--pencil)}
+ th,td{text-align:left;padding:9px 8px;border-bottom:1.5px dotted var(--line);
+ vertical-align:top;overflow-wrap:anywhere}
+ .hash{font-family:var(--mono);font-size:12px;word-break:break-all}
+ footer{padding:14px 22px 26px;font-size:13px;color:var(--pencil);
+ border-top:3px double var(--ink);margin-top:14px}
  .bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;
- max-width:600px;background:rgba(255,255,255,.96);border-top:1px solid #e2e8e2;
- display:flex;z-index:10;padding-bottom:env(safe-area-inset-bottom);
- backdrop-filter:blur(8px)}
+ max-width:1120px;background:var(--paper);border-top:2.5px solid var(--ink);
+ display:flex;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
  .bottom-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
- padding:9px 2px 8px;color:#5c6a60;text-decoration:none;font-size:11.5px;font-weight:600;
- transition:color .18s ease,transform .15s ease}
- .bottom-nav a:active{transform:scale(.94)}
- .bottom-nav a.active{color:#14532d}
- .bottom-nav a.active svg{transform:translateY(-1px) scale(1.08)}
+ min-height:58px;justify-content:center;padding:8px 2px 7px;color:var(--pencil);
+ text-decoration:none;font-family:var(--mono);font-size:10.5px;font-weight:700;
+ letter-spacing:.1em;text-transform:uppercase;position:relative;
+ transition:color .16s ease,transform .13s ease}
+ .bottom-nav a:active{transform:scale(.93)}
+ .bottom-nav a.active{color:var(--red)}
+ .bottom-nav a.active::before{content:"";position:absolute;top:-2.5px;left:22%;right:22%;
+ height:4px;background:var(--red)}
+ .bottom-nav a.active svg{transform:translateY(-1px) scale(1.1)}
  .bottom-nav svg{display:block;transition:transform .2s ease}
- @media (max-width:420px){
-  h1{font-size:24px}.stamp{font-size:21px}
-  .verdict-card{margin-left:12px;margin-right:12px}
-  section{padding-left:16px;padding-right:16px}
-  .hero .searchbar{margin:0 16px}.map-caption{padding-left:16px;padding-right:16px}
-  .where{display:none}.paper-state{white-space:normal;text-align:right}
+ @media (min-width:760px){
+  body{padding-bottom:0}
+  .bottom-nav{display:none}
+  section{padding:26px 22px}
+ }
+ @media (max-width:759px){
+  .top-nav{display:none}
+  header{padding:14px 16px 16px}
+  h1{font-size:24px}.logo{width:40px;height:40px}
+  .where{display:none}
+  .problem{font-size:26px;margin-top:14px}
+  .pitch{font-size:14.5px;line-height:1.45}
+  .pitch .haggle-note,.pitch-detail{display:none}
+  .pitch-short{display:inline}
+  .map-caption{display:none}
+  .plat-head{font-size:8.5px;letter-spacing:.02em;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .plat-sheet{padding:8px 8px 2px}
+  #mode{font-size:10px;line-height:1.55;padding:7px 9px;margin-top:11px}
+  .hero-grid{grid-template-columns:1fr;padding:16px 14px 2px;
+  grid-template-areas:"plat" "verdict" "picker"}
+  .plat-wrap{position:static}
+  .verdict-card{margin-top:-26px;margin-left:6px;margin-right:6px;z-index:2}
+  section{padding:20px 16px}
+  .stamp{font-size:31px}
+  #overlap-headline{font-size:19px}
+  .paper-state{white-space:normal;text-align:right}
+  .row button,.row .btn{flex:1 1 100%}
+  .chips .chip{flex:1 1 auto}
  }
  @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;
@@ -2577,28 +2721,40 @@ def _actions():
 
 
 HOME_BODY = (
-    '<div class="hero" id="map-section">' + _plot_picker(search=True) +
-    '<div class="map-wrap"><svg id="map" viewBox="0 0 100 62" role="img" '
+    '<div class="hero-grid">'
+    '<div class="picker-wrap">' + _plot_picker(search=True) + '</div>'
+    '<div class="plat-wrap"><div class="plat-sheet">'
+    '<div class="plat-head"><span>Survey plat — drawn from '
+    'coordinates</span><strong>Red = same ground, twice</strong></div>'
+    '<svg id="map" viewBox="0 0 100 62" role="img" '
     'aria-label="Lot map drawn from survey boundary coordinates"></svg>'
+    '<p class="map-caption">Every lot in the archive, drawn to scale '
+    'from its boundary coordinates, in feet. Hatched red ground is '
+    'where two lots claim the same land. The archive is your earlier '
+    'lot files, never the county records.</p>'
     '</div></div>'
     '<div class="verdict-card" id="verdict-card">'
     '<p id="overlap-headline">Drawing every lot from its survey '
-    'coordinates…</p><div id="verdict"></div>' + _actions() + '</div>'
-    '<p class="map-caption">Every lot in the archive, drawn to scale '
-    'from its boundary coordinates. Red ground is where two lots claim '
-    'the same land. The archive is your earlier lot files, never the '
-    'county records.</p>'
+    'coordinates…</p>'
+    '<div id="verdict"><div class="skeleton" aria-hidden="true">'
+    '<div class="sk-stamp"></div><div class="sk-line mid"></div>'
+    '<div class="sk-line"></div><div class="sk-line short"></div></div>'
+    '<p class="sk-note">Checking papers against the archive…</p></div>'
+    + _actions() + '</div>'
+    '</div>'
     '<section><h2>Before money moves</h2>'
     '<div class="link-cards">'
     '<a class="link-card" data-plot-link href="/haggle"><strong>'
-    '1. Haggle the price</strong><span>Argue with Ms. Last Price, '
-    'press DEAL to lock the agreed price.</span></a>'
+    '<span class="no">01</span>Haggle the price</strong><span>Argue '
+    'with Ms. Last Price, press DEAL to lock the agreed price.</span></a>'
     '<a class="link-card" data-plot-link href="/papers"><strong>'
-    '2. Check the papers</strong><span>Survey, deed, title, co-owner '
-    'consent, seller ID, receipt, and what is missing.</span></a>'
+    '<span class="no">02</span>Check the papers</strong><span>Survey, '
+    'deed, title, co-owner consent, seller ID, receipt, and what is '
+    'missing.</span></a>'
     '<a class="link-card" data-plot-link href="/verdict"><strong>'
-    '3. Read the stamp</strong><span>DO NOT PAY, CHECK FIRST or '
-    'PAPERS IN ORDER, with reasons and the next step.</span></a>'
+    '<span class="no">03</span>Read the stamp</strong><span>DO NOT '
+    'PAY, CHECK FIRST or PAPERS IN ORDER, with reasons and the next '
+    'step.</span></a>'
     '</div></section>'
     '<section><h2>What the stamp cannot do</h2>'
     '<p>It compares papers against each other and your archive. It '
@@ -2613,7 +2769,7 @@ PAPERS_BODY = (
     '<p class="small">What the seller has handed over so far, paper by '
     'paper. A missing paper is not a detail. It is a reason the stamp '
     'says DO NOT PAY.</p>' + _plot_picker() +
-    '<div id="paper-checklist"></div>'
+    '<div id="paper-checklist"><p class="sk-note" style="margin-top:16px">Pulling the lot file…</p></div>'
     '<h3>Add a seller\'s paper</h3>'
     '<p class="small">Paste one paper (survey, deed, title policy, '
     'co-owner consent), choose a .txt/.csv/.json file, or drop it into '
@@ -2705,9 +2861,13 @@ VERDICT_BODY = (
     'fired rule stamps DO NOT PAY. PAPERS IN ORDER still means do the '
     'county records search, your own surveyor and a title professional.</p>'
     + _plot_picker() +
-    '<div class="card" style="margin-top:14px">'
+    '<div class="card" id="verdict-card" style="margin-top:14px">'
     '<p id="overlap-headline">Checking the archive…</p>'
-    '<div id="verdict" data-full="1"></div>' + _actions() + '</div>'
+    '<div id="verdict" data-full="1"><div class="skeleton" '
+    'aria-hidden="true"><div class="sk-stamp"></div>'
+    '<div class="sk-line mid"></div><div class="sk-line"></div></div>'
+    '<p class="sk-note">Checking papers against the archive…</p></div>'
+    + _actions() + '</div>'
     '<h3>Judge tamper test: change a paper, watch the stamp flip</h3>'
     '<p class="small">Tampering runs the same deterministic gate on a '
     'copy. The archive itself is never changed. Try it on a clean '
@@ -2737,8 +2897,10 @@ EVIDENCE_BODY = (
     '<p class="small">The same facts the JSON endpoint reports, '
     'readable on a phone. Raw JSON: <a href="/api/evidence">'
     '/api/evidence</a>.</p>'
-    '<div id="evidence-body"><p class="small">Loading evidence…</p>'
-    '</div>'
+    '<div id="evidence-body"><div class="skeleton" aria-hidden="true">'
+    '<div class="sk-line mid"></div><div class="sk-line"></div>'
+    '<div class="sk-line short"></div></div>'
+    '<p class="sk-note">Pulling the evidence file…</p></div>'
     '%%RESET_BLOCK%%</section>')
 
 PAGE_BODIES = {"/": HOME_BODY, "/papers": PAPERS_BODY,
@@ -2793,7 +2955,7 @@ def render_page(path, host="", mode="seeded-demo"):
 <title>{_esc(title)}</title>
 <meta name="description" content="{_esc(description)}">
 <link rel="canonical" href="{_esc(canonical)}">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#1b2a4a">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/favicon.svg">
 <meta property="og:type" content="website">
@@ -2806,20 +2968,28 @@ def render_page(path, host="", mode="seeded-demo"):
 <meta name="twitter:title" content="{_esc(title)}">
 <meta name="twitter:description" content="{_esc(description)}">
 <meta name="twitter:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=2">
+<link rel="stylesheet" href="/assets/app.css?v=3">
 </head><body>
 <div class="app">
-<header>
+<header{" class=compact" if path != "/" else ""}>
  <div class="title-row">
-  <a class="brand" href="/" data-plot-link>{LOGO_SVG}<h1>No Pay Yet</h1></a>
-  <span class="where">Land papers, checked</span>
+  <a class="brand" href="/" data-plot-link>{LOGO_SVG}<span><h1>No Pay Yet</h1>
+  <span class="desk-label">Land papers desk</span></span></a>
+  <span class="where"><strong>Austin, Texas</strong><br>
+  Survey · Deed · Title · Stamp</span>
  </div>
- <p class="pitch">Before you pay for land, haggle the price with Ms. Last Price,
- then drop the seller's papers into Box. Your agent draws
- the lot from the survey coordinates and stamps
- <strong>DO NOT PAY</strong> if it sits on ground already in your archive,
- the names don't chain, or a paper is missing. A good price never
- overrides bad papers.</p>
+ <p class="problem">People pay for land that was
+ <em>already sold</em> to someone else.</p>
+ <p class="pitch">Before you pay, drop the seller's papers into Box.
+ Your agent draws the lot from its survey coordinates<span
+ class="pitch-detail">, compares it with every lot you have checked
+ before, and stamps it <strong>DO NOT PAY</strong> if it sits on
+ ground already in your archive, the names don't chain, or a paper
+ is missing</span><span class="pitch-short"> and stamps it
+ <strong>DO NOT PAY</strong> if that ground is already in your
+ archive</span>. <span class="haggle-note">Haggle the
+ price with Ms. Last Price too — a good price never overrides bad
+ papers.</span></p>
  <div id="mode">{_esc(archive_label(mode))}</div>
  <nav class="top-nav" aria-label="Main">{top_nav}</nav>
 </header>
@@ -2830,7 +3000,7 @@ them. County records search, your own surveyor, and a title
 professional, before payment.</footer>
 </div>
 <nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
-<script src="/assets/app.js?v=2" defer></script>
+<script src="/assets/app.js?v=3" defer></script>
 </body></html>'''
 
 
@@ -2844,22 +3014,22 @@ def render_404(host=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found — No Pay Yet</title>
 <meta name="description" content="That page is not in the archive.">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#1b2a4a">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="Page not found — No Pay Yet">
 <meta property="og:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=2">
+<link rel="stylesheet" href="/assets/app.css?v=3">
 </head><body><div class="app">
 <header><div class="title-row">
 <a class="brand" href="/">{LOGO_SVG}<h1>No Pay Yet</h1></a>
-<span class="where">Land papers, checked</span></div></header>
+<span class="where"><strong>Austin, Texas</strong><br>Survey · Deed · Title · Stamp</span></div></header>
 <main><section><div class="stamp bad">DO NOT PAY</div>
 <h2 style="margin-top:14px">That page is not in the archive</h2>
 <p>The page you asked for does not exist here. Same rule as land:
 if the paper is not in the file, do not pay for it.</p>
 <div class="link-cards">{nav}</div>
 </section></main></div>
-<script src="/assets/app.js?v=2" defer></script>
+<script src="/assets/app.js?v=3" defer></script>
 </body></html>'''
 
 
@@ -2932,30 +3102,45 @@ function clipPoly(subject,clip){
 function drawMap(selected){
  const map=$('map');if(!map)return;
  const all=plots.filter(p=>p.coordinates&&p.coordinates.length);
- if(!all.length){map.innerHTML='<rect x="0" y="0" width="100" height="62" fill="#e9efe8"/><text x="50" y="32" text-anchor="middle" font-size="4" fill="#5c6a60">No survey coordinates in the archive yet</text>';return}
+ if(!all.length){map.innerHTML='<rect x="0" y="0" width="100" height="62" fill="#f7f1dc"/><text x="50" y="30" text-anchor="middle" font-size="4" font-family="ui-monospace,monospace" fill="#6f6450">NO SURVEY COORDINATES</text><text x="50" y="36" text-anchor="middle" font-size="3.2" font-family="ui-monospace,monospace" fill="#6f6450">in the archive yet — add a survey paper</text>';return}
  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
  all.forEach(p=>p.coordinates.forEach(([x,y])=>{minx=Math.min(minx,x);miny=Math.min(miny,y);
   maxx=Math.max(maxx,x);maxy=Math.max(maxy,y)}));
- const pad=Math.max(4,(maxx-minx)*0.08),sx=100/(maxx-minx+pad*2),sy=62/(maxy-miny+pad*2),s=Math.min(sx,sy);
- const X=x=>((x-minx+pad)*s).toFixed(1),Y=y=>(62-(y-miny+pad)*s).toFixed(1);
- let svg='<rect x="0" y="0" width="100" height="62" fill="#e9efe8"/>';
- for(let gx=10;gx<100;gx+=10)svg+=`<line x1="${gx}" y1="0" x2="${gx}" y2="62" stroke="#dbe4da" stroke-width="0.35"/>`;
- for(let gy=10;gy<62;gy+=10)svg+=`<line x1="0" y1="${gy}" x2="100" y2="${gy}" stroke="#dbe4da" stroke-width="0.35"/>`;
- svg+='<path d="M0 46 C 30 40, 62 50, 100 38" fill="none" stroke="#ffffff" stroke-width="3.2"/>';
- svg+='<path d="M22 62 C 28 40, 24 18, 34 0" fill="none" stroke="#ffffff" stroke-width="2.4"/>';
+ const pad=Math.max(6,(maxx-minx)*0.1),sx=100/(maxx-minx+pad*2),sy=62/(maxy-miny+pad*2),sc=Math.min(sx,sy);
+ const X=x=>((x-minx+pad)*sc).toFixed(1),Y=y=>(62-(y-miny+pad)*sc).toFixed(1);
+ let svg='<defs><pattern id="hatch" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.6" height="2.6" fill="rgba(179,35,27,.28)"/><line x1="0" y1="0" x2="0" y2="2.6" stroke="#b3231b" stroke-width="1.1"/></pattern></defs>';
+ svg+='<rect x="0" y="0" width="100" height="62" fill="#f7f1dc"/>';
+ for(let gx=5;gx<100;gx+=5)svg+=`<line x1="${gx}" y1="0" x2="${gx}" y2="62" stroke="${gx%25?'#e3d7b4':'#cdbd8d'}" stroke-width="0.3"/>`;
+ for(let gy=5;gy<62;gy+=5)svg+=`<line x1="0" y1="${gy}" x2="100" y2="${gy}" stroke="${gy%25?'#e3d7b4':'#cdbd8d'}" stroke-width="0.3"/>`;
+ // north arrow + scale note, like a filed plat
+ svg+='<g font-family="ui-monospace,monospace" fill="#1b2a4a"><path d="M95.5 9 L93.8 13.5 L95.5 12.4 L97.2 13.5 Z" fill="#1b2a4a"/><text x="95.5" y="7.6" text-anchor="middle" font-size="3.4" font-weight="700">N</text>';
+ svg+=`<text x="2.5" y="59.5" font-size="2.9" fill="#6f6450">GRID IN FEET · SURVEY COORDINATES</text></g>`;
+ // archive lots first (dashed), selected lot on top (solid ink)
+ const ordered=[...all].sort((a,b)=>(a.plot_id===selected)-(b.plot_id===selected));
+ ordered.forEach(p=>{
+  const pts=p.coordinates.map(([x,y])=>X(x)+','+Y(y)).join(' ');
+  const sel=p.plot_id===selected;
+  svg+=`<polygon points="${pts}" fill="${sel?'rgba(27,42,74,.10)':'rgba(111,100,80,.08)'}" stroke="${sel?'#1b2a4a':'#6f6450'}" stroke-width="${sel?1.1:0.7}" ${sel?'':'stroke-dasharray="2.4 1.6"'} stroke-linejoin="round"><title>${esc(p.plot_id)} — ${esc(p.stamp)}</title></polygon>`});
+ // hatched overlap + big % callout: the wow, on the plat itself
  all.forEach(p=>{if(p.plot_id!==selected)return;
   (p._overlaps||[]).forEach(o=>{const q=all.find(z=>z.plot_id===o.plot_id);
    if(!q)return;
    const inter=clipPoly(p.coordinates,q.coordinates);
-   if(inter.length>=3)svg+=`<polygon points="${inter.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="#9b1c1c" opacity="0.55"><title>Overlap with ${esc(o.plot_id)}</title></polygon>`})});
- all.forEach((p,idx)=>{
-  const pts=p.coordinates.map(([x,y])=>X(x)+','+Y(y)).join(' ');
-  const sel=p.plot_id===selected;
-  svg+=`<polygon points="${pts}" fill="${sel?'#14532d':'#8fa393'}" fill-opacity="${sel?0.22:0.16}" stroke="${sel?'#14532d':'#5c6a60'}" stroke-width="${sel?0.8:0.45}" stroke-linejoin="round"><title>${esc(p.plot_id)} — ${esc(p.stamp)}</title></polygon>`;
-  p.coordinates.forEach(([x,y])=>{svg+=`<circle cx="${X(x)}" cy="${Y(y)}" r="1" fill="#17211b" stroke="#ffffff" stroke-width="0.35"/>`});
+   if(inter.length>=3){
+    svg+=`<polygon points="${inter.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="url(#hatch)" stroke="#b3231b" stroke-width="1"><title>Overlap with ${esc(o.plot_id)}</title></polygon>`;
+    if(o.overlap_pct_of_this_plot>=1){
+     const cx=inter.reduce((a,c)=>a+c[0],0)/inter.length;
+     const cy=inter.reduce((a,c)=>a+c[1],0)/inter.length;
+     svg+=`<g text-anchor="middle" font-family="ui-monospace,monospace" style="paint-order:stroke" stroke="#fdfaf0" stroke-width="1.6"><text x="${X(cx)}" y="${Y(cy)}" font-size="8.5" font-weight="800" fill="#b3231b">${esc(o.overlap_pct_of_this_plot)}%</text><text x="${X(cx)}" y="${(parseFloat(Y(cy))+4.6).toFixed(1)}" font-size="3.1" font-weight="700" letter-spacing="0.6" fill="#b3231b">SAME GROUND</text></g>`}}})});
+ ordered.forEach((p,idx)=>{
+  p.coordinates.forEach(([x,y])=>{svg+=`<rect x="${(parseFloat(X(x))-1).toFixed(1)}" y="${(parseFloat(Y(y))-1).toFixed(1)}" width="2" height="2" fill="#fdfaf0" stroke="#1b2a4a" stroke-width="0.55"/>`});
   const cx=p.coordinates.reduce((a,c)=>a+c[0],0)/p.coordinates.length;
   const cy=p.coordinates.reduce((a,c)=>a+c[1],0)/p.coordinates.length;
-  svg+=`<text x="${X(cx)}" y="${(parseFloat(Y(cy))+(idx%2?3.6:-1.2)).toFixed(1)}" text-anchor="middle" font-size="3.4" font-weight="700" font-family="-apple-system,sans-serif" fill="#17211b" stroke="#ffffff" stroke-width="0.7" paint-order="stroke">${esc(p.plot_id)}</text>`});
+  const sel=p.plot_id===selected;
+  // keep labels off the hatched middle: selected lot label sits high,
+  // archive lot label sits low
+  const ly=parseFloat(Y(cy))+(sel?-9.5:11.5);
+  svg+=`<text x="${X(cx)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="3.9" font-weight="800" font-family="ui-monospace,monospace" letter-spacing="0.4" fill="${sel?'#1b2a4a':'#6f6450'}" stroke="#fdfaf0" stroke-width="1.1" paint-order="stroke">${esc(p.plot_id)}${sel?' — THIS LOT':' — IN ARCHIVE'}</text>`});
  map.innerHTML=svg;
 }
 const PAPER_ROWS=[
@@ -2992,14 +3177,16 @@ async function showVerdict(){
  const id=(sel&&sel.value)||selectedPlot;
  if(!id){if($('overlap-headline'))$('overlap-headline').textContent='No lot in the archive yet. Add a seller paper first.';return}
  selectedPlot=id;sessionStorage.setItem('npy-plot',id);syncPlotLinks();
- const v=await api('/api/plot/'+encodeURIComponent(id));
+ const card=$('verdict-card');if(card)card.classList.add('checking');
+ let v;try{v=await api('/api/plot/'+encodeURIComponent(id))}
+ finally{if(card)card.classList.remove('checking')}
  currentVerdict=v;
  const p=plots.find(z=>z.plot_id===id);if(p)p._overlaps=v.overlaps;
  drawMap(id);
  const bigOverlaps=v.overlaps.filter(o=>o.overlap_pct_of_this_plot>=1);
  const tinyOverlaps=v.overlaps.filter(o=>o.overlap_pct_of_this_plot<1);
  if($('overlap-headline'))$('overlap-headline').innerHTML=bigOverlaps.length
-  ?bigOverlaps.map(o=>`<strong style="color:#9b1c1c">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
+  ?bigOverlaps.map(o=>`<strong style="color:#b3231b">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
   :tinyOverlaps.length
    ?`<strong>No real overlap:</strong> ${esc(id)} touches ${tinyOverlaps.map(o=>esc(o.plot_id)+' by '+esc(o.overlap_sqft)+' sq ft ('+esc(o.overlap_pct_of_this_plot)+'%)').join(', ')} — under 1%, likely a survey rounding edge. Your surveyor should confirm the boundary markers.`
    :`<strong>No overlap:</strong> ${esc(id)} does not sit on any lot already in the archive.`;
@@ -3099,8 +3286,10 @@ async function loadEvidence(ev){
   `<p class="small">${esc(ev.registry_disclaimer)}</p>`;
 }
 function busy(btn,fn){return async(...args)=>{
- if(btn.disabled)return;btn.disabled=true;
- try{await fn(...args)}finally{
+ if(btn.disabled)return;btn.disabled=true;btn.classList.add('is-busy');
+ btn.setAttribute('aria-busy','true');
+ try{await fn(...args)}finally{btn.classList.remove('is-busy');
+  btn.removeAttribute('aria-busy');
   btn.disabled=btn.id.startsWith('haggle-')&&lastPrice&&lastPrice.status!=='haggling'}}}
 const CLEAN_BUNDLE=[
 'doc_type,plot_id,location,seller,buyer,title_holder,title_no,title_kind,co_owner_name,signatories,surveyor,surveyor_license,coordinates,area_sqft,price_usd,doc_date',
