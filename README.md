@@ -193,15 +193,15 @@ a stamp, not a score.
 
 ## Design reference
 
-The interface is a county-clerk stamp desk, not a SaaS dashboard:
-manila folder-tab navigation, a survey plat sheet (grid in feet,
-north arrow, boundary-marker squares) with the overlap hatched in
-red ink and a big "60% SAME GROUND" callout, a rubber-stamp verdict
-(double-ruled, slightly rotated, pressed in with a stamp animation),
-typewriter labels, ledger dotted rows, and paper texture in CSS.
-Ink navy, stamp red and paper cream throughout; serif headlines,
-mono labels, system sans body. No gradients-as-decoration, no emoji
-icons, no external assets.
+The interface copies old plat sheets, not a SaaS dashboard: the
+engraved survey plat (double-rule border, compass rose, cartouche
+title block bottom-right, chain scale bar, contour lines) takes most
+of the first screen on a near-black ground, the overlap is hatched in
+red ink under a huge "60%" numeral, and the DO NOT PAY rubber stamp
+slams onto the plat itself, rotated with rough ink edges. A Swiss
+red block carries the first next step. Fraunces headlines, IBM Plex
+Mono labels, system sans body; aged sheet only where paper would be,
+never cream everywhere. No gradients-as-decoration, no emoji icons.
 
 The first screen pitches the problem before the solution — "People
 pay for land that was already sold to someone else." — then the plat

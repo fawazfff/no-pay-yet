@@ -2227,28 +2227,28 @@ def render_report_html(report):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}</title>
 <meta name="description" content="Stamped land-papers verdict for {_esc(plot['plot_id'])}: {_esc(v['stamp'])}. Not verified against county records.">
-<meta name="theme-color" content="#1b2a4a">
+<meta name="theme-color" content="#171310">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="No Pay Yet — {_esc(plot['plot_id'])}: {_esc(v['stamp'])}">
 <meta property="og:description" content="Price vs papers, side by side. Nothing here is verified against county records.">
 <meta property="og:image" content="/og.png">
 <style>
  body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
- color:#1b2a4a;max-width:780px;margin:0 auto;padding:24px 18px 48px;
- line-height:1.5;background:#fbf6e7}}
+ color:#221a10;max-width:780px;margin:0 auto;padding:24px 18px 48px;
+ line-height:1.5;background:#e8dcbf}}
  h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:30px 0 8px;
- border-bottom:2px solid #1b2a4a;padding-bottom:4px}}
+ border-bottom:2px solid #221a10;padding-bottom:4px}}
  .stamp{{display:inline-block;font-family:ui-monospace,monospace;font-weight:700;
  font-size:34px;letter-spacing:2px;padding:8px 18px;border:4.5px solid;outline:1.5px solid currentColor;outline-offset:-9px;
  border-radius:6px;transform:rotate(-2deg);margin:16px 0}}
- .bad{{color:#b3231b;border-color:#b3231b}} .warn{{color:#92580a;border-color:#92580a}}
+ .bad{{color:#8f1a10;border-color:#8f1a10}} .warn{{color:#92580a;border-color:#92580a}}
  .ok{{color:#1e5c3a;border-color:#1e5c3a}}
  table{{width:100%;border-collapse:collapse;font-size:14px}}
- th,td{{text-align:left;padding:7px 8px;border-bottom:1.5px dotted #d8c9a3}}
+ th,td{{text-align:left;padding:7px 8px;border-bottom:1.5px dotted #b3a077}}
  .hash{{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}}
- .note{{background:#f4ecd4;border:1.5px dashed #c9ae6d;padding:10px 14px}}
+ .note{{background:#f4ecd8;border:1.5px dashed #7a6a4c;padding:10px 14px}}
  button{{font:inherit;font-weight:600;padding:10px 18px;border-radius:12px;
- border:1.5px solid #1b2a4a;background:#1b2a4a;color:#fbf6e7;cursor:pointer;min-height:48px}}
+ border:1.5px solid #221a10;background:#221a10;color:#f4ecd8;cursor:pointer;min-height:48px}}
  @media print{{button{{display:none}}}}
 </style></head><body>
 <h1>{_esc(plot['plot_id'])}{(' — ' + _esc(plot['location'])) if plot.get('location') else ''}</h1>
@@ -2291,37 +2291,37 @@ licensed surveyor, and a title professional, before payment.</p>
 LOGO_SVG = (
     '<svg class="logo" viewBox="0 0 48 48" role="img" '
     'aria-label="No Pay Yet logo">'
-    '<rect x="2" y="2" width="44" height="44" fill="#1b2a4a"/>'
+    '<rect x="2" y="2" width="44" height="44" fill="#171310"/>'
     '<rect x="5.5" y="5.5" width="37" height="37" fill="none" '
-    'stroke="#fbf6e7" stroke-width="1.4"/>'
+    'stroke="#f4ecd8" stroke-width="1.4"/>'
     '<polygon points="11,35 11,13 28,13 28,35" fill="none" '
-    'stroke="#fbf6e7" stroke-width="2.6" stroke-linejoin="round"/>'
-    '<polygon points="21,35 21,20 38,20 38,35" fill="#b3231b" '
-    'fill-opacity="0.92" stroke="#fbf6e7" stroke-width="2.6" '
+    'stroke="#f4ecd8" stroke-width="2.6" stroke-linejoin="round"/>'
+    '<polygon points="21,35 21,20 38,20 38,35" fill="#c0271a" '
+    'fill-opacity="0.92" stroke="#f4ecd8" stroke-width="2.6" '
     'stroke-linejoin="round"/>'
-    '<circle cx="11" cy="13" r="2.4" fill="#fbf6e7"/>'
-    '<circle cx="38" cy="35" r="2.4" fill="#fbf6e7"/></svg>')
+    '<circle cx="11" cy="13" r="2.4" fill="#f4ecd8"/>'
+    '<circle cx="38" cy="35" r="2.4" fill="#f4ecd8"/></svg>')
 
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
-    '<rect x="2" y="2" width="44" height="44" fill="#1b2a4a"/>'
+    '<rect x="2" y="2" width="44" height="44" fill="#171310"/>'
     '<rect x="5.5" y="5.5" width="37" height="37" fill="none" '
-    'stroke="#fbf6e7" stroke-width="1.4"/>'
+    'stroke="#f4ecd8" stroke-width="1.4"/>'
     '<polygon points="11,35 11,13 28,13 28,35" fill="none" '
-    'stroke="#fbf6e7" stroke-width="2.6" stroke-linejoin="round"/>'
-    '<polygon points="21,35 21,20 38,20 38,35" fill="#b3231b" '
-    'fill-opacity="0.92" stroke="#fbf6e7" stroke-width="2.6" '
+    'stroke="#f4ecd8" stroke-width="2.6" stroke-linejoin="round"/>'
+    '<polygon points="21,35 21,20 38,20 38,35" fill="#c0271a" '
+    'fill-opacity="0.92" stroke="#f4ecd8" stroke-width="2.6" '
     'stroke-linejoin="round"/>'
-    '<circle cx="11" cy="13" r="2.4" fill="#fbf6e7"/>'
-    '<circle cx="38" cy="35" r="2.4" fill="#fbf6e7"/></svg>')
+    '<circle cx="11" cy="13" r="2.4" fill="#f4ecd8"/>'
+    '<circle cx="38" cy="35" r="2.4" fill="#f4ecd8"/></svg>')
 
 
 def og_png():
     """1200x630 social card drawn in code: ink-navy ground, cream plot
     outline, red overlap. No external image asset to go stale."""
     width, height = 1200, 630
-    green, white, red, cream = (27, 42, 74), (253, 250, 240), \
-        (179, 35, 27), (251, 246, 231)
+    green, white, red, cream = (23, 19, 16), (244, 236, 216), \
+        (192, 39, 26), (232, 220, 191)
     rows = []
     for y in range(height):
         row = bytearray()
@@ -2387,381 +2387,376 @@ NAV_ITEMS = [
      '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
 ]
 
-APP_CSS = r''' *{box-sizing:border-box}
- html{scroll-behavior:smooth}
- @view-transition{navigation:auto}
- ::view-transition-old(root){animation:page-out .16s ease both}
- ::view-transition-new(root){animation:page-in .26s cubic-bezier(.2,.8,.3,1) both}
- @keyframes page-out{to{opacity:0;transform:translateY(-5px)}}
- @keyframes page-in{from{opacity:0;transform:translateY(9px)}}
- :root{--ink:#1b2a4a;--ink-soft:#3c4a68;--red:#b3231b;--red-dark:#8c1a14;
- --paper:#fbf6e7;--paper-2:#f4ecd4;--manila:#e7d6a8;--manila-dark:#c9ae6d;
- --pencil:#6f6450;--line:#d8c9a3;--ok:#1e5c3a;--warn:#92580a;
- --serif:Georgia,'Iowan Old Style','Times New Roman',serif;
- --mono:ui-monospace,'SF Mono',Menlo,Consolas,'Courier New',monospace;
+APP_CSS = r'''/* Hallmark · genre: editorial · macrostructure: plat-sheet hero, Swiss strip below
+   theme: custom (Basis Karte plat + aged deed + rubber stamps + Swiss red block)
+   critique: P5 H5 E4 S5 R5 V5 */
+*{box-sizing:border-box}
+:root{
+ --ground:#171310;--ground-2:#241d15;--sheet:#e8dcbf;--sheet-2:#dccda6;
+ --paper:#f4ecd8;--ink:#221a10;--ink-soft:#4c402c;--pencil:#7a6a4c;
+ --line:#b3a077;--red:#c0271a;--red-dark:#8f1a10;--blue:#274b82;
+ --ok:#256b45;--warn:#9a5b08;--on-dark:#f4ecd8;--muted-dark:#c8b58d;
+ --shadow:rgba(0,0,0,.45);--shadow-soft:rgba(34,26,16,.28);
+ --engrave:rgba(76,64,44,.09);--engrave-2:rgba(76,64,44,.05);
+ --display:'Fraunces',Georgia,'Times New Roman',serif;
+ --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
- body{margin:0;padding-bottom:86px;color:var(--ink);font-family:var(--sans);
- font-size:16px;line-height:1.5;
- background-color:#e9dfc6;
- background-image:radial-gradient(rgba(27,42,74,.07) 1px,transparent 1.4px);
- background-size:22px 22px}
- .app{max-width:1280px;margin:0 auto;min-height:100vh;background-color:var(--paper);
- background-image:repeating-linear-gradient(to bottom,transparent 0 27px,rgba(27,42,74,.045) 27px 28px);
- border-left:1px solid var(--line);border-right:1px solid var(--line);
- box-shadow:0 0 44px rgba(60,45,10,.22)}
- /* ---- clerk-desk header ---- */
- header{padding:16px 22px 0;border-bottom:3px double var(--ink)}
- .title-row{display:flex;align-items:center;gap:13px}
- .logo{width:46px;height:46px;flex:0 0 auto;transition:transform .25s cubic-bezier(.2,1.4,.4,1)}
- a.brand{display:flex;align-items:center;gap:13px;text-decoration:none;color:var(--ink)}
- a.brand:hover .logo{transform:rotate(-5deg) scale(1.06)}
- a.brand:active .logo{transform:rotate(2deg) scale(.94)}
- h1{margin:0;font-family:var(--serif);font-size:31px;line-height:1;
- letter-spacing:.01em;font-weight:700;text-transform:uppercase}
- .desk-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;
- text-transform:uppercase;color:var(--red);margin-top:4px}
- .where{margin-left:auto;text-align:right;font-family:var(--mono);font-size:11px;
- letter-spacing:.14em;text-transform:uppercase;color:var(--pencil);line-height:1.7}
- .where strong{color:var(--ink)}
- .problem{font-family:var(--serif);font-size:clamp(26px,3.6vw,38px);line-height:1.12;
- font-weight:700;letter-spacing:-.01em;margin:20px 0 0;max-width:17em}
- .problem em{font-style:normal;color:var(--red);
- text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
- .pitch{margin:10px 0 0;font-size:15.5px;color:var(--ink-soft);max-width:58em}
- .pitch strong{color:var(--ink)}
- .pitch-short{display:none}
- #mode{font-family:var(--mono);font-size:11.5px;line-height:1.6;letter-spacing:.02em;
- margin:13px 0 0;padding:8px 12px;border:1.5px dashed var(--manila-dark);
- background:rgba(231,214,168,.35);color:#5a4b16}
- .top-nav{display:flex;gap:5px;flex-wrap:wrap;margin-top:14px}
- .top-nav a{padding:10px 16px 8px;min-height:44px;display:inline-flex;align-items:center;
- background:var(--manila);border:1px solid var(--manila-dark);border-bottom:0;
- border-radius:9px 14px 0 0;color:var(--ink-soft);text-decoration:none;
- font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:.12em;
- text-transform:uppercase;transition:background .16s ease,color .16s ease,transform .16s ease}
- .top-nav a:hover{background:#efdfb4;transform:translateY(-2px)}
- .top-nav a:active{transform:translateY(1px) scale(.98)}
- .top-nav a.active{background:var(--paper);color:var(--red);
- box-shadow:inset 0 3px 0 var(--red)}
- header.compact{padding-bottom:14px}
- header.compact .problem{display:none}
- header.compact .pitch{font-size:14px;margin-top:8px}
- header.compact #mode{margin-top:10px}
- main{padding:0 0 10px}
- section{padding:22px}
- h2{margin:0 0 8px;font-family:var(--serif);font-size:25px;line-height:1.15}
- h2::before{content:"";display:block;width:44px;height:4px;background:var(--red);margin-bottom:10px}
- h3{margin:26px 0 8px;font-family:var(--mono);font-size:13px;font-weight:700;
- letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
- .small{font-size:13.5px;color:var(--pencil)}
- a{color:var(--ink);text-underline-offset:3px}
- a:hover{color:var(--red)}
- /* ---- hero: plat sheet + verdict ---- */
- .hero-grid{display:grid;gap:20px 28px;padding:26px 28px 8px;
- grid-template-columns:minmax(360px,5fr) 7fr;
- grid-template-areas:"intro plat" "verdict plat" "picker plat";align-items:start}
- .hero-grid>*{min-width:0}
- .hero-intro{grid-area:intro;padding-top:6px}
- .hero-intro .problem{margin-top:0}
- .picker-wrap{grid-area:picker}
- .plat-wrap{grid-area:plat;position:sticky;top:16px}
- .verdict-card{grid-area:verdict}
- .plat-sheet{background:#fdfaf0;border:1.5px solid var(--ink);padding:10px 10px 4px;
- box-shadow:6px 6px 0 rgba(27,42,74,.16);transform:rotate(-.35deg)}
- .plat-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;
- font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
- color:var(--ink-soft);padding:2px 2px 8px;border-bottom:1px solid var(--line)}
- .plat-head strong{color:var(--red)}
- #map{display:block;width:100%;height:auto;background:#f7f1dc;animation:map-in .5s ease both}
- @keyframes map-in{from{opacity:0}}
- .map-caption{margin:0;padding:10px 4px 8px;font-size:13px;color:var(--pencil)}
- .searchbar{background:var(--paper-2);border:1.5px solid var(--ink);
- box-shadow:5px 5px 0 rgba(27,42,74,.14);padding:14px;position:relative}
- .searchbar::before{content:"LOT FILE";position:absolute;top:-11px;left:12px;
- background:var(--manila);border:1px solid var(--manila-dark);padding:1px 9px;
- font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.2em;color:var(--ink)}
- .searchbar label{font-family:var(--mono);font-size:11.5px;font-weight:700;
- letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);
- display:block;margin:2px 0 8px}
- .search-field{display:flex;align-items:center;gap:8px;border:1.5px solid var(--ink);
- padding:0 12px;background:#fffdf4;transition:box-shadow .16s ease}
- .search-field:focus-within{box-shadow:3px 3px 0 rgba(179,35,27,.35)}
- .search-field svg{flex:0 0 auto;color:var(--pencil)}
- .search-field input[type=text]{border:0;min-height:0;box-shadow:none;padding:13px 0}
- .search-field input{border:0;background:transparent;padding:13px 0;width:100%;min-width:0;flex:1;
- font:inherit;font-size:15px;outline:none;color:var(--ink)}
- select,textarea,input[type=text],input[type=file]{font:inherit;width:100%;padding:12px;
- border:1.5px solid var(--ink);border-radius:2px;background:#fffdf4;color:var(--ink);
- min-height:48px}
- select{font-family:var(--mono);font-weight:700;font-size:15px;cursor:pointer}
- select:focus,textarea:focus,input[type=text]:focus{outline:none;
- box-shadow:3px 3px 0 rgba(179,35,27,.35)}
- textarea{min-height:140px;font-family:var(--mono);font-size:13px;line-height:1.6}
- label{font-size:14px;font-weight:600;display:block;margin:16px 0 6px}
- .verdict-card,.card{background:#fffdf4;border:1.5px solid var(--ink);
- box-shadow:6px 6px 0 rgba(27,42,74,.15);padding:18px;position:relative;
- animation:card-in .45s cubic-bezier(.2,.8,.3,1) both}
- @keyframes card-in{from{opacity:0;transform:translateY(12px)}}
- .verdict-card.checking #verdict,.verdict-card.checking #overlap-headline{opacity:.35}
- #verdict,#overlap-headline{transition:opacity .2s ease}
- #overlap-headline{font-family:var(--serif);font-size:21px;font-weight:700;
- margin:0 0 4px;line-height:1.3;overflow-wrap:anywhere}
- #overlap-headline strong{color:var(--red)}
- .stamp{display:inline-block;font-family:var(--mono);font-weight:800;
- font-size:clamp(30px,6vw,42px);letter-spacing:.07em;line-height:1.05;
- padding:9px 18px 7px;border:4.5px solid;border-radius:4px;margin:14px 0 6px;
- outline:1.5px solid currentColor;outline-offset:-9px;
- mix-blend-mode:multiply;background:rgba(179,35,27,.05);
- text-shadow:1.5px 1.5px 0 rgba(179,35,27,.22);
- animation:stamp-in .5s cubic-bezier(.2,1.5,.35,1) both}
- @keyframes stamp-in{0%{opacity:0;transform:rotate(-8deg) scale(1.85)}
- 55%{opacity:1;transform:rotate(-1deg) scale(.94)}
- 75%{transform:rotate(-2.4deg) scale(1.03)}
- 100%{opacity:.96;transform:rotate(-1.8deg) scale(1)}}
- .bad{color:var(--red);border-color:var(--red)}
- .warn{color:var(--warn);border-color:var(--warn);background:rgba(146,88,10,.05);
- text-shadow:1.5px 1.5px 0 rgba(146,88,10,.22)}
- .ok{color:var(--ok);border-color:var(--ok);background:rgba(30,92,58,.05);
- text-shadow:1.5px 1.5px 0 rgba(30,92,58,.22)}
- .detail-rows{margin:16px 0 4px}
- .detail-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;
- border-bottom:1.5px dotted var(--line);font-size:14.5px}
- .detail-row .k{font-family:var(--mono);font-size:11px;font-weight:700;
- letter-spacing:.13em;text-transform:uppercase;color:var(--pencil);
- flex:0 0 auto;padding-top:3px}
- .detail-row .v{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
- .flags{margin:12px 0;padding:0;list-style:none}
- .flags li{margin:0;padding:9px 0 9px 26px;position:relative;overflow-wrap:anywhere;
+html{scroll-behavior:smooth;overflow-x:clip}
+body{margin:0;padding-bottom:84px;background:var(--ground);color:var(--on-dark);
+ font-family:var(--sans);font-size:16px;line-height:1.55;overflow-x:clip}
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:page-out .16s ease both}
+::view-transition-new(root){animation:page-in .26s cubic-bezier(.2,.8,.3,1) both}
+@keyframes page-out{to{opacity:0;transform:translateY(-5px)}}
+@keyframes page-in{from{opacity:0;transform:translateY(9px)}}
+.app{max-width:1440px;margin:0 auto;min-height:100vh;
+ border-left:1px solid var(--ground-2);border-right:1px solid var(--ground-2)}
+a{color:inherit;text-underline-offset:3px}
+a:hover{color:var(--red)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.small{font-size:13.5px;color:var(--pencil)}
+/* header: a ruled masthead on the dark ground, nav as plain words */
+header{display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+ padding:16px 36px 14px;border-bottom:4px double var(--muted-dark)}
+.title-row{display:flex;align-items:center;gap:14px}
+a.brand{display:flex;align-items:center;gap:13px;text-decoration:none;color:var(--on-dark)}
+a.brand:hover{color:var(--on-dark)}
+.logo{width:46px;height:46px;flex:0 0 auto;transition:transform .25s cubic-bezier(.2,1.4,.4,1)}
+a.brand:hover .logo{transform:rotate(-5deg)}
+h1{margin:0;font-family:var(--display);font-weight:900;font-size:30px;
+ line-height:1;letter-spacing:-.01em}
+.desk-label{display:block;font-family:var(--mono);font-size:12px;
+ color:var(--muted-dark);margin-top:3px}
+.where{font-family:var(--mono);font-size:12px;color:var(--muted-dark);line-height:1.6}
+.where strong{color:var(--on-dark);font-weight:600}
+.top-nav{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
+.top-nav a{padding:10px 15px;min-height:44px;display:inline-flex;align-items:center;
+ color:var(--muted-dark);text-decoration:none;font-family:var(--mono);font-size:13.5px;
+ transition:background .15s ease,color .15s ease}
+.top-nav a:hover{color:var(--on-dark);background:var(--ground-2)}
+.top-nav a.active{background:var(--red);color:var(--paper);font-weight:700}
+header.compact .problem,header.compact .hero-actions{display:none}
+header.compact .where{order:2}
+header.compact .top-nav{order:3}
+header.compact .pitch{order:4;flex-basis:100%;margin:0;font-size:14.5px;color:var(--muted-dark);max-width:72em}
+header.compact #mode{order:5;flex-basis:100%;margin-top:8px}
+main{padding:0}
+section{padding:30px 36px}
+/* subpages sit on one aged sheet with a double rule, like the deed */
+.page-papers section,.page-haggle section,.page-verdict section,
+.page-evidence section{margin:26px 36px 36px;background:var(--sheet);color:var(--ink);
+ border:2.5px solid var(--ink);
+ box-shadow:inset 0 0 0 6px var(--sheet),inset 0 0 0 7.5px var(--ink),10px 10px 0 var(--shadow);
+ padding:38px 42px 42px}
+h2{margin:0 0 10px;font-family:var(--display);font-weight:900;
+ font-size:clamp(28px,3.4vw,42px);line-height:1.05;letter-spacing:-.015em;
+ overflow-wrap:break-word;min-width:0}
+h3{margin:30px 0 8px;font-family:var(--display);font-weight:700;font-size:20px}
+/* hero: words in a narrow left column, the plat sheet takes the room */
+.hero-grid{display:grid;gap:26px 40px;padding:34px 36px 10px;align-items:start;
+ grid-template-columns:minmax(330px,4fr) minmax(0,8fr);
+ grid-template-areas:"intro plat" "picker plat" "verdict verdict"}
+.hero-grid>*{min-width:0}
+.hero-intro{grid-area:intro;padding-top:10px}
+.picker-wrap{grid-area:picker}
+.plat-wrap{grid-area:plat}
+.verdict-card{grid-area:verdict}
+.problem{font-family:var(--display);font-weight:900;letter-spacing:-.02em;
+ font-size:clamp(38px,4.4vw,60px);line-height:1.02;margin:0;max-width:9.5em;
+ overflow-wrap:break-word;min-width:0}
+.pitch{margin:18px 0 0;font-size:16.5px;line-height:1.55;color:var(--muted-dark);max-width:34em}
+.pitch strong{color:var(--on-dark)}
+.pitch-short{display:none}
+.hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+#mode{font-family:var(--mono);font-size:11.5px;line-height:1.65;
+ margin:20px 0 0;padding:2px 0 2px 14px;border-left:4px solid var(--red);
+ color:var(--muted-dark)}
+/* the plat sheet itself: engraved, double-ruled, slightly askew */
+.plat-sheet{position:relative;background:var(--sheet);color:var(--ink);
+ border:2.5px solid var(--ink);padding:20px 22px 14px;transform:rotate(-.35deg);
+ box-shadow:inset 0 0 0 6px var(--sheet),inset 0 0 0 7.5px var(--ink),
+  14px 16px 0 var(--shadow);
+ background-image:repeating-linear-gradient(to bottom,transparent 0 5px,var(--engrave-2) 5px 6px),
+  repeating-linear-gradient(to right,transparent 0 5px,var(--engrave-2) 5px 6px)}
+.plat-head{display:flex;justify-content:space-between;gap:16px;align-items:baseline;
+ padding:2px 2px 10px;border-bottom:1px solid var(--ink-soft)}
+.plat-head span:first-child{font-family:var(--display);font-style:italic;
+ font-size:19px;font-weight:600}
+.plat-head strong{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--red-dark)}
+#map{display:block;width:100%;height:auto;animation:map-in .5s ease both}
+@keyframes map-in{from{opacity:0}}
+.map-caption{margin:0;padding:10px 2px 4px;font-size:13px;color:var(--ink-soft);
+ border-top:1px solid var(--line);max-width:62em}
+.compass{position:absolute;top:64px;right:26px;width:96px;height:96px;
+ pointer-events:none;opacity:.92}
+.cartouche{position:absolute;right:26px;bottom:58px;width:252px;
+ background:var(--sheet);border:2px solid var(--ink);padding:14px 16px 12px;
+ box-shadow:inset 0 0 0 4px var(--sheet),inset 0 0 0 5px var(--ink)}
+.cartouche .cart-title{font-family:var(--display);font-weight:900;font-size:21px;
+ line-height:1.1;margin:0 0 6px}
+.cartouche p{margin:0;font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--ink-soft)}
+.cartouche .cart-price{font-family:var(--display);font-weight:900;font-size:26px;
+ color:var(--ink);line-height:1.15;margin-top:6px}
+/* the signature: the stamp slams onto the plat */
+.stamp{display:inline-block;font-family:var(--mono);font-weight:700;
+ font-size:clamp(30px,4.6vw,46px);letter-spacing:.03em;line-height:1.05;
+ padding:10px 20px 8px;border:5px solid;border-radius:3px;
+ outline:2px solid currentColor;outline-offset:-11px;
+ mix-blend-mode:multiply;filter:url(#ink-rough);
+ animation:stamp-in .55s cubic-bezier(.2,1.4,.35,1) both}
+@keyframes stamp-in{0%{opacity:0;transform:rotate(-13deg) scale(2.1)}
+ 55%{opacity:1;transform:rotate(-5deg) scale(.94)}
+ 75%{transform:rotate(-7.5deg) scale(1.03)}
+ 100%{opacity:.96;transform:rotate(-6.5deg) scale(1)}}
+.plat-stamp{position:absolute;left:3.5%;bottom:31%;z-index:3;pointer-events:none;
+ font-size:clamp(32px,4.4vw,58px);padding:13px 24px 10px}
+.bad{color:var(--red-dark);border-color:var(--red-dark)}
+.warn{color:var(--warn);border-color:var(--warn)}
+.ok{color:var(--ok);border-color:var(--ok)}
+/* lot picker: a dark ledger slip beside the sheet */
+.searchbar{background:var(--ground-2);border:1.5px solid var(--muted-dark);
+ padding:18px;box-shadow:8px 8px 0 var(--shadow)}
+.searchbar label{font-family:var(--mono);font-size:13px;color:var(--muted-dark);
+ display:block;margin:0 0 8px}
+.searchbar label.small{margin-top:14px}
+.search-field{display:flex;align-items:center;gap:9px;border:1.5px solid var(--ink);
+ padding:0 12px;background:var(--paper);color:var(--ink)}
+.search-field:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.search-field svg{flex:0 0 auto;color:var(--pencil)}
+.search-field{overflow:hidden}
+.search-field input[type=text]{border:0;min-height:0;background:transparent;padding:13px 0;width:auto;
+ min-width:0;flex:1;font:inherit;font-size:15px;outline:none;color:var(--ink)}
+select,textarea,input[type=text],input[type=file]{font:inherit;width:100%;padding:12px;
+ border:1.5px solid var(--ink);border-radius:0;background:var(--paper);
+ color:var(--ink);min-height:48px}
+select{font-family:var(--mono);font-weight:600;font-size:15px;cursor:pointer}
+select:focus,textarea:focus,input[type=text]:focus{outline:3px solid var(--red);outline-offset:1px}
+textarea{min-height:150px;font-family:var(--mono);font-size:13px;line-height:1.6}
+label{font-size:14.5px;font-weight:600;display:block;margin:16px 0 6px}
+/* verdict strip under the plat: Swiss block, huge overlap line */
+.verdict-card,.card{background:var(--paper);color:var(--ink);
+ border:2.5px solid var(--ink);box-shadow:10px 10px 0 var(--shadow);
+ padding:28px 32px;position:relative}
+.verdict-card.checking #verdict,.verdict-card.checking #overlap-headline{opacity:.35}
+#verdict,#overlap-headline{transition:opacity .2s ease}
+#overlap-headline{font-family:var(--display);font-weight:900;letter-spacing:-.015em;
+ font-size:clamp(24px,3vw,38px);line-height:1.12;margin:0 0 6px;overflow-wrap:anywhere}
+#overlap-headline strong{color:var(--red)}
+.hero-grid .verdict-card .stamp{display:none}
+.detail-rows{margin:18px 0 4px}
+.detail-row{display:flex;justify-content:space-between;gap:18px;padding:9px 0;
  border-bottom:1.5px dotted var(--line);font-size:15px}
- .flags li::before{content:"×";position:absolute;left:2px;top:6px;
- font-family:var(--mono);font-weight:800;font-size:19px;color:var(--red)}
- .flags.warn-list li::before{content:"!";color:var(--warn);left:5px}
- .next-step{background:var(--paper-2);border-left:5px solid var(--red);
- padding:12px 14px;margin:16px 0 0;font-size:15px}
- .row{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin-top:18px}
- button,.btn{font-family:var(--mono);font-size:13px;font-weight:700;
- letter-spacing:.06em;text-transform:uppercase;padding:13px 16px;min-height:50px;
- border-radius:3px;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);
- cursor:pointer;flex:1 1 150px;text-align:center;text-decoration:none;
- display:inline-flex;align-items:center;justify-content:center;gap:8px;
- box-shadow:3px 3px 0 rgba(27,42,74,.35);
+.detail-row .k{font-family:var(--mono);font-size:12.5px;color:var(--pencil);flex:0 0 auto;padding-top:2px}
+.detail-row .v{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
+.flags{margin:14px 0;padding:0;list-style:none}
+.flags li{margin:0;padding:10px 0 10px 28px;position:relative;overflow-wrap:anywhere;
+ border-bottom:1.5px dotted var(--line);font-size:15.5px}
+.flags li::before{content:"×";position:absolute;left:2px;top:5px;
+ font-family:var(--mono);font-weight:700;font-size:20px;color:var(--red)}
+.flags.warn-list li::before{content:"!";color:var(--warn);left:6px}
+.next-step{background:var(--sheet-2);border-left:6px solid var(--red);
+ padding:13px 16px;margin:18px 0 0;font-size:15.5px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin-top:20px}
+button,.btn{font-family:var(--mono);font-size:13.5px;font-weight:600;
+ padding:13px 18px;min-height:50px;border-radius:0;border:1.5px solid var(--ink);
+ background:var(--ink);color:var(--paper);cursor:pointer;flex:1 1 160px;
+ text-align:center;text-decoration:none;display:inline-flex;align-items:center;
+ justify-content:center;gap:8px;box-shadow:4px 4px 0 var(--shadow-soft);
  transition:transform .12s ease,box-shadow .12s ease,background .15s ease,opacity .15s ease}
- button:hover,.btn:hover{background:#24365e;transform:translate(-1px,-1px);
- box-shadow:4px 4px 0 rgba(27,42,74,.35);color:var(--paper)}
- button:active,.btn:active{transform:translate(2px,2px) scale(.985);
- box-shadow:0 0 0 rgba(27,42,74,.35)}
- button.secondary,.btn.secondary{background:#fffdf4;color:var(--ink)}
- button.secondary:hover,.btn.secondary:hover{background:var(--paper-2);color:var(--ink)}
- button:disabled{opacity:.42;cursor:default;transform:none;box-shadow:2px 2px 0 rgba(27,42,74,.2)}
- button.is-busy{opacity:.75;cursor:wait}
- button.is-busy::after{content:"";width:15px;height:15px;flex:0 0 auto;border-radius:50%;
+button:hover,.btn:hover{background:var(--red-dark);color:var(--paper);
+ transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--shadow-soft)}
+button:active,.btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--shadow-soft)}
+button.secondary,.btn.secondary{background:var(--paper);color:var(--ink)}
+button.secondary:hover,.btn.secondary:hover{background:var(--sheet-2);color:var(--ink)}
+.hero-actions .btn{flex:0 1 auto;background:var(--red);border-color:var(--red-dark)}
+.hero-actions .btn.secondary{background:transparent;color:var(--on-dark);border-color:var(--muted-dark)}
+.hero-actions .btn.secondary:hover{background:var(--ground-2);color:var(--on-dark)}
+button:disabled{opacity:.42;cursor:default;transform:none}
+button.is-busy{opacity:.75;cursor:wait}
+button.is-busy::after{content:"";width:15px;height:15px;flex:0 0 auto;border-radius:50%;
  border:2.5px dashed currentColor;animation:spin .7s linear infinite}
- @keyframes spin{to{transform:rotate(360deg)}}
- :focus-visible{outline:3px solid rgba(179,35,27,.55);outline-offset:2px}
- #status,.status{white-space:pre-wrap;font-family:var(--mono);font-size:13px;
+@keyframes spin{to{transform:rotate(360deg)}}
+#status,.status{white-space:pre-wrap;font-family:var(--mono);font-size:13px;
  line-height:1.6;margin:14px 0 0;overflow-wrap:anywhere}
- #status:not(:empty),.status:not(:empty){border:1.5px dashed var(--manila-dark);
- background:rgba(231,214,168,.3);padding:9px 12px}
- #status:empty,.status:empty{margin:0}
- .skeleton{padding:6px 0}
- .sk-line{height:15px;background:var(--manila);opacity:.55;margin:11px 0;
+#status:not(:empty),.status:not(:empty){border:1.5px dashed var(--pencil);
+ padding:10px 13px}
+#status:empty,.status:empty{margin:0}
+.skeleton{padding:6px 0}
+.sk-line{height:15px;background:var(--sheet-2);margin:11px 0;
  animation:sk-pulse 1.1s ease-in-out infinite alternate}
- .sk-line.short{width:46%}.sk-line.mid{width:72%}
- .sk-stamp{width:230px;max-width:80%;height:56px;border:4px solid var(--manila-dark);
- margin:16px 0;transform:rotate(-1.8deg);animation:sk-pulse 1.1s ease-in-out infinite alternate}
- @keyframes sk-pulse{from{opacity:.3}to{opacity:.75}}
- .sk-note{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
- text-transform:uppercase;color:var(--pencil)}
- .paper-row{display:flex;gap:13px;align-items:flex-start;padding:13px 2px;
- border-bottom:1.5px dotted var(--line);animation:page-in .35s ease both}
- .paper-row:first-child{border-top:1.5px dotted var(--line);margin-top:14px}
- .paper-mark{flex:0 0 auto;width:30px;height:30px;border:2px solid;display:flex;
- align-items:center;justify-content:center;font-family:var(--mono);
- font-size:17px;font-weight:800;margin-top:1px;transform:rotate(-3deg);
- mix-blend-mode:multiply}
- .paper-mark.yes{color:var(--ok);border-color:var(--ok);background:rgba(30,92,58,.06)}
- .paper-mark.no{color:var(--red);border-color:var(--red);background:rgba(179,35,27,.06)}
- .paper-main{flex:1;min-width:0}
- .paper-name{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
- .paper-file{font-family:var(--mono);font-size:12px;color:var(--pencil);word-break:break-all}
- .paper-state{font-family:var(--mono);font-size:11px;font-weight:700;
- letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding-top:5px}
- .paper-state.yes{color:var(--ok)}.paper-state.no{color:var(--red)}
- .haggle-card{border:1.5px solid var(--ink);padding:20px;background:#fffdf4;
- box-shadow:6px 6px 0 rgba(27,42,74,.15);animation:card-in .45s ease both;position:relative}
- .haggle-card::before{content:"PRICE TICKET";position:absolute;top:-11px;left:14px;
- background:var(--manila);border:1px solid var(--manila-dark);padding:1px 9px;
- font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.2em}
- .haggle-prices{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 4px}
- .haggle-prices .hp{flex:1 1 150px;min-width:0;border-bottom:1.5px dotted var(--line);padding-bottom:8px}
- .haggle-prices .k{font-family:var(--mono);font-size:11px;font-weight:700;
- letter-spacing:.13em;text-transform:uppercase;color:var(--pencil)}
- .haggle-prices .v{font-family:var(--serif);font-size:34px;font-weight:700;
- letter-spacing:-.01em;overflow-wrap:anywhere}
- #haggle-reply{background:var(--paper-2);border-left:5px solid var(--ink);
- padding:13px 15px;margin:16px 0 0;font-size:15.5px;overflow-wrap:anywhere}
- .price-vs-papers{background:rgba(231,214,168,.4);border:1.5px dashed var(--manila-dark);
- padding:11px 14px;margin:14px 0 0;font-size:14.5px;overflow-wrap:anywhere}
- #haggle-deal{background:var(--red);border-color:var(--red-dark);font-size:15px;
- box-shadow:3px 3px 0 rgba(140,26,20,.4)}
- #haggle-deal:hover{background:#c62a20;box-shadow:4px 4px 0 rgba(140,26,20,.4)}
- #haggle-deal:active{box-shadow:0 0 0 rgba(140,26,20,.4)}
- .meter{height:14px;border:1.5px solid var(--ink);background:#fffdf4;overflow:hidden;margin:8px 0 2px}
- .meter-fill{height:100%;background:var(--ink);width:100%;
- transition:width .6s cubic-bezier(.2,.8,.3,1),background .3s ease}
- .meter-fill.low{background:var(--red)}
- .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
- .chip{flex:0 1 auto;min-height:44px;padding:9px 14px;border-radius:999px;
- background:#fffdf4;color:var(--ink);border:1.5px solid var(--ink);
- font-size:12px;box-shadow:2px 2px 0 rgba(27,42,74,.3)}
- .chip:hover{background:var(--paper-2);color:var(--ink)}
- .history{margin:14px 0 0;padding:0;list-style:none}
- .history li{border-top:1.5px dotted var(--line);padding:11px 0;font-size:14.5px;overflow-wrap:anywhere}
- .history .said{font-family:var(--mono);font-size:11px;font-weight:700;
- letter-spacing:.1em;text-transform:uppercase;color:var(--pencil)}
- .tamper-row{display:flex;flex-direction:column;gap:10px;margin-top:14px}
- .tamper-row button{text-align:left;justify-content:flex-start;flex:none}
- #tamper-result{white-space:pre-wrap;font-size:14.5px;overflow-wrap:anywhere}
- #tamper-result:not(:empty){border:1.5px dashed var(--manila-dark);
- background:rgba(231,214,168,.3);padding:12px 14px;margin-top:16px}
- .link-cards{display:grid;gap:12px;margin-top:16px}
- @media (min-width:760px){.link-cards{grid-template-columns:repeat(3,1fr)}}
- .link-card{display:block;border:1.5px solid var(--ink);padding:16px;
- text-decoration:none;color:var(--ink);background:#fffdf4;position:relative;
- box-shadow:4px 4px 0 rgba(27,42,74,.14);
- transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
- .link-card:hover{transform:translate(-2px,-2px);background:var(--paper-2);
- box-shadow:6px 6px 0 rgba(27,42,74,.16);color:var(--ink)}
- .link-card:active{transform:translate(2px,2px) scale(.99);box-shadow:0 0 0 rgba(27,42,74,.14)}
- .link-card strong{display:block;font-family:var(--serif);font-size:18px;margin-bottom:4px}
- .link-card strong .no{font-family:var(--mono);color:var(--red);font-size:14px;margin-right:6px}
- .link-card span{font-size:13.5px;color:var(--pencil)}
- table{width:100%;border-collapse:collapse;font-size:14px}
- th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
- color:var(--pencil)}
- th,td{text-align:left;padding:9px 8px;border-bottom:1.5px dotted var(--line);
+.sk-line.short{width:46%}.sk-line.mid{width:72%}
+.sk-stamp{width:240px;max-width:80%;height:58px;border:5px solid var(--line);
+ margin:16px 0;transform:rotate(-6deg);animation:sk-pulse 1.1s ease-in-out infinite alternate}
+@keyframes sk-pulse{from{opacity:.35}to{opacity:.8}}
+.sk-note{font-family:var(--mono);font-size:12.5px;color:var(--pencil)}
+.paper-row{display:flex;gap:14px;align-items:flex-start;padding:14px 2px;
+ border-bottom:1.5px dotted var(--line)}
+.paper-row:first-child{border-top:1.5px dotted var(--line);margin-top:14px}
+.paper-mark{flex:0 0 auto;width:32px;height:32px;border:2.5px solid;display:flex;
+ align-items:center;justify-content:center;font-family:var(--mono);font-size:18px;
+ font-weight:700;margin-top:1px;transform:rotate(-4deg);mix-blend-mode:multiply;
+ filter:url(#ink-rough)}
+.paper-mark.yes{color:var(--blue);border-color:var(--blue)}
+.paper-mark.no{color:var(--red-dark);border-color:var(--red-dark)}
+.paper-main{flex:1;min-width:0}
+.paper-name{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.paper-file{font-family:var(--mono);font-size:12px;color:var(--pencil);overflow-wrap:anywhere}
+.paper-state{font-family:var(--mono);font-size:12.5px;font-weight:600;
+ white-space:nowrap;padding-top:5px;transform:rotate(-2deg)}
+.paper-state.yes{color:var(--blue)}.paper-state.no{color:var(--red-dark)}
+.haggle-card{border:2.5px solid var(--ink);padding:28px;background:var(--paper);
+ box-shadow:8px 8px 0 var(--shadow-soft);position:relative}
+.haggle-prices{display:flex;gap:26px;flex-wrap:wrap;margin:8px 0 4px}
+.haggle-prices .hp{flex:1 1 180px;min-width:0;border-bottom:1.5px dotted var(--line);padding-bottom:10px}
+.haggle-prices .k{font-family:var(--mono);font-size:12.5px;color:var(--pencil)}
+.haggle-prices .v{font-family:var(--display);font-weight:900;font-size:clamp(38px,5vw,58px);
+ letter-spacing:-.02em;line-height:1.05;overflow-wrap:anywhere}
+#haggle-price{color:var(--red)}
+#haggle-reply{background:var(--sheet-2);border-left:6px solid var(--ink);
+ padding:14px 16px;margin:18px 0 0;font-size:16px;overflow-wrap:anywhere}
+.price-vs-papers{background:var(--sheet-2);border:1.5px dashed var(--pencil);
+ padding:12px 15px;margin:16px 0 0;font-size:15px;overflow-wrap:anywhere}
+#haggle-deal{background:var(--red);border-color:var(--red-dark);font-size:15px}
+#haggle-deal:hover{background:var(--red-dark)}
+.meter{height:14px;border:1.5px solid var(--ink);background:var(--paper);overflow:hidden;margin:8px 0 2px}
+.meter-fill{height:100%;background:var(--blue);width:100%;transform-origin:left;
+ transition:transform .6s cubic-bezier(.2,.8,.3,1),background .3s ease}
+.meter-fill.low{background:var(--red)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{flex:0 1 auto;min-height:44px;padding:9px 14px;background:var(--paper);
+ color:var(--ink);border:1.5px solid var(--ink);font-size:12.5px;
+ box-shadow:3px 3px 0 var(--shadow-soft)}
+.chip:hover{background:var(--sheet-2);color:var(--ink)}
+.history{margin:14px 0 0;padding:0;list-style:none}
+.history li{border-top:1.5px dotted var(--line);padding:11px 0;font-size:15px;overflow-wrap:anywhere}
+.history .said{font-family:var(--mono);font-size:12px;color:var(--pencil)}
+.tamper-row{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.tamper-row button{text-align:left;justify-content:flex-start;flex:none}
+#tamper-result{white-space:pre-wrap;font-size:15px;overflow-wrap:anywhere}
+#tamper-result:not(:empty){border:1.5px dashed var(--pencil);padding:13px 15px;margin-top:16px}
+/* below the plat: three ruled entries, the first a red block */
+.link-cards{display:grid;gap:0;margin-top:22px;border:2px solid var(--muted-dark)}
+.link-card{display:block;padding:26px;text-decoration:none;color:var(--on-dark);
+ border-top:1px solid var(--muted-dark);position:relative;
+ transition:background .15s ease,color .15s ease}
+.link-card:first-child{border-top:0;background:var(--red);color:var(--paper)}
+.link-card:hover{background:var(--ground-2);color:var(--on-dark)}
+.link-card:first-child:hover{background:var(--red-dark);color:var(--paper)}
+.link-card strong{display:block;font-family:var(--display);font-weight:900;
+ font-size:26px;line-height:1.1;margin-bottom:8px}
+.link-card strong .no{font-family:var(--display);font-weight:900;font-size:52px;
+ line-height:1;display:block;margin-bottom:14px}
+.link-card span{font-size:14.5px;color:inherit;opacity:.88}
+@media (min-width:900px){
+ .link-cards{grid-template-columns:5fr 4fr 4fr}
+ .link-card{border-top:0;border-left:1px solid var(--muted-dark)}
+ .link-card:first-child{border-left:0}}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--pencil)}
+th,td{text-align:left;padding:10px 8px;border-bottom:1.5px dotted var(--line);
  vertical-align:top;overflow-wrap:anywhere}
- .hash{font-family:var(--mono);font-size:12px;word-break:break-all}
- footer{padding:14px 22px 26px;font-size:13px;color:var(--pencil);
- border-top:3px double var(--ink);margin-top:14px}
- .bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;
- max-width:1280px;background:var(--paper);border-top:2.5px solid var(--ink);
+.hash{font-family:var(--mono);font-size:12px;word-break:break-all}
+.cannot{border-top:4px double var(--muted-dark);color:var(--muted-dark)}
+.cannot h2{color:var(--on-dark)}
+footer{padding:20px 36px 34px;font-size:13.5px;color:var(--muted-dark);
+ border-top:4px double var(--muted-dark);margin-top:16px}
+.bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;
+ max-width:1440px;background:var(--ground);border-top:2.5px solid var(--muted-dark);
  display:flex;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
- .bottom-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
- min-height:58px;justify-content:center;padding:8px 2px 7px;color:var(--pencil);
- text-decoration:none;font-family:var(--mono);font-size:10.5px;font-weight:700;
- letter-spacing:.1em;text-transform:uppercase;position:relative;
- transition:color .16s ease,transform .13s ease}
- .bottom-nav a:active{transform:scale(.93)}
- .bottom-nav a.active{color:var(--red)}
- .bottom-nav a.active::before{content:"";position:absolute;top:-2.5px;left:22%;right:22%;
- height:4px;background:var(--red)}
- .bottom-nav a.active svg{transform:translateY(-1px) scale(1.1)}
- .bottom-nav svg{display:block;transition:transform .2s ease}
- @media (min-width:760px){
-  body{padding-bottom:0}
-  .bottom-nav{display:none}
-  section{padding:28px}
-  header{padding:18px 28px 0}
-  footer{padding:18px 28px 30px}
-  /* tablet: two columns, plat beside the problem + stamp */
-  .hero-grid{grid-template-columns:minmax(320px,5fr) 6fr;gap:18px 22px;
-  padding:22px 28px 6px}
-  .hero-intro .problem{font-size:34px}
-  .top-nav a{padding:11px 18px 9px}
-  #paper-checklist{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
-  .add-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:0 26px;align-items:start}
-  .add-grid textarea{min-height:196px}
-  .tamper-row{display:grid;grid-template-columns:1fr 1fr}
-  .cannot{display:grid;grid-template-columns:minmax(220px,4fr) 8fr;gap:8px 36px}
-  .cannot h2{margin:0}
- }
- @media (min-width:1100px){
-  /* desktop: full desk width, problem left, plat + stamp in view */
-  header{padding:20px 36px 0}
-  .title-row{gap:16px}
-  h1{font-size:34px}.logo{width:52px;height:52px}
-  .top-nav{gap:7px;margin-top:16px}
-  .top-nav a{padding:12px 24px 10px;font-size:13px}
-  section{padding:34px 36px}
-  footer{padding:20px 36px 34px;display:flex;gap:40px}
-  footer p{margin:0;max-width:72em}
-  .hero-grid{grid-template-columns:minmax(430px,5fr) 7fr;gap:22px 36px;
-  padding:34px 36px 10px}
-  .hero-intro{padding-top:14px}
-  .hero-intro .problem{font-size:50px;line-height:1.08;max-width:12.5em}
-  .hero-intro .pitch{font-size:16.5px;line-height:1.55;margin-top:16px}
-  .hero-intro #mode{margin-top:18px}
-  .plat-wrap{top:24px}
-  .verdict-card,.card{padding:24px}
-  #overlap-headline{font-size:24px}
-  .stamp{font-size:46px}
-  .link-cards{gap:18px}
-  .link-card{padding:22px}
-  /* papers: checklist as a 3-up file drawer, add-form split */
-  .papers-head{display:grid;grid-template-columns:minmax(300px,5fr) 7fr;
-  gap:10px 36px;align-items:end}
-  .papers-head h2{margin:0}
-  .papers-head .small{font-size:15px;margin:0}
-  .papers-picker{max-width:620px;margin-top:24px}
-  #paper-checklist{grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
-  #paper-checklist .paper-row{border:1.5px solid var(--line);position:relative;
-  background:#fffdf4;padding:16px;min-height:104px}
-  #paper-checklist .paper-row:first-child{border-top:1.5px solid var(--line);margin-top:0}
-  #paper-checklist .paper-main{padding-right:104px}
-  #paper-checklist .paper-state{position:absolute;top:16px;right:16px;
-  white-space:normal;text-align:right;max-width:100px;padding-top:2px}
-  #paper-checklist .paper-file{word-break:normal;overflow-wrap:anywhere}
-  .add-grid{grid-template-columns:minmax(300px,5fr) 7fr;gap:0 36px}
-  /* haggle: ticket left, history ledger right */
-  .haggle-intro{max-width:76em}
-  .haggle-card{display:grid;grid-template-columns:minmax(430px,7fr) 5fr;
-  gap:6px 40px;padding:28px}
-  .haggle-side{border-left:1.5px dotted var(--line);padding-left:32px}
-  .haggle-side h3{margin-top:6px}
-  /* verdict: stamp left, tamper bench right */
-  .verdict-layout{display:grid;grid-template-columns:minmax(460px,7fr) 5fr;
-  gap:10px 40px;align-items:start}
-  .verdict-layout .card .detail-rows{display:grid;
-  grid-template-columns:1fr 1fr;gap:0 28px}
-  .tamper-col h3{margin-top:6px}
-  .tamper-col .tamper-row{grid-template-columns:1fr}
-  /* evidence: two ledger columns */
-  #evidence-body{display:grid;grid-template-columns:1fr 1fr;gap:8px 40px;
-  align-items:start}
-  #evidence-body>*{min-width:0}
-  #evidence-body .ev-wide{grid-column:1/-1}
- }
- @media (max-width:759px){
-  .top-nav{display:none}
-  header{padding:14px 16px 16px}
-  h1{font-size:24px}.logo{width:40px;height:40px}
-  .where{display:none}
-  .problem{font-size:26px;margin-top:14px}
-  .pitch{font-size:14.5px;line-height:1.45}
-  .pitch .haggle-note,.pitch-detail{display:none}
-  .pitch-short{display:inline}
-  .map-caption{display:none}
-  .plat-head{font-size:8.5px;letter-spacing:.02em;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
-  .plat-sheet{padding:8px 8px 2px}
-  #mode{font-size:10px;line-height:1.55;padding:7px 9px;margin-top:11px}
-  .hero-grid{grid-template-columns:1fr;padding:16px 14px 2px;gap:16px;
+.bottom-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+ min-height:58px;justify-content:center;padding:8px 2px 7px;color:var(--muted-dark);
+ text-decoration:none;font-family:var(--mono);font-size:11.5px;position:relative;
+ transition:color .15s ease,transform .13s ease}
+.bottom-nav a:active{transform:scale(.93)}
+.bottom-nav a.active{color:var(--paper);background:var(--red)}
+.bottom-nav svg{display:block}
+@media (min-width:760px){
+ body{padding-bottom:0}
+ .bottom-nav{display:none}
+ #paper-checklist{display:grid;grid-template-columns:1fr 1fr;gap:0 30px}
+ .add-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:0 30px;align-items:start}
+ .add-grid textarea{min-height:210px}
+ .tamper-row{display:grid;grid-template-columns:1fr 1fr}}
+@media (min-width:1100px){
+ .papers-head{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);
+  gap:10px 40px;align-items:end}
+ .papers-picker{max-width:620px;margin-top:26px}
+ #paper-checklist{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+ #paper-checklist .paper-row{border:1.5px solid var(--line);position:relative;
+  background:var(--paper);padding:18px;min-height:112px}
+ #paper-checklist .paper-row:first-child{margin-top:0}
+ #paper-checklist .paper-main{padding-right:82px}
+ #paper-checklist .paper-state{position:absolute;top:18px;right:16px;
+  white-space:normal;text-align:right;max-width:92px}
+ .add-grid{grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:0 40px}
+ .haggle-card{display:grid;grid-template-columns:minmax(430px,7fr) minmax(0,5fr);
+  gap:6px 44px;padding:34px}
+ .haggle-side{border-left:1.5px dotted var(--line);padding-left:34px}
+ .haggle-side h3{margin-top:6px}
+ .verdict-layout{display:grid;grid-template-columns:minmax(460px,7fr) minmax(0,5fr);
+  gap:10px 44px;align-items:start}
+ .verdict-layout .card .detail-rows{display:grid;
+  grid-template-columns:1fr 1fr;gap:0 30px}
+ .tamper-col h3{margin-top:6px}
+ .tamper-col .tamper-row{grid-template-columns:1fr}
+ #evidence-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:8px 44px;align-items:start}
+ #evidence-body>*{min-width:0}
+ #evidence-body .ev-wide{grid-column:1/-1}}
+@media (max-width:1099px) and (min-width:760px){
+ header{padding:14px 24px}
+ .hero-grid{grid-template-columns:minmax(280px,4fr) minmax(0,7fr);
+  gap:22px 26px;padding:26px 24px 8px}
+ .problem{font-size:42px}
+ section{padding:26px 24px}
+ .page-papers section,.page-haggle section,.page-verdict section,
+ .page-evidence section{margin:20px 24px 28px;padding:30px}
+ .cartouche{position:static;width:auto;margin:8px 0 4px;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline}
+ .cartouche .cart-price{margin:0 0 0 auto}
+ .plat-stamp{bottom:auto;top:46%;font-size:36px}
+ .compass{width:74px;height:74px;top:58px}}
+@media (max-width:759px){
+ .top-nav{display:none}
+ header{padding:13px 16px 12px;gap:12px}
+ h1{font-size:24px}.logo{width:40px;height:40px}
+ .where{display:none}
+ .hero-grid{grid-template-columns:minmax(0,1fr);padding:22px 14px 4px;gap:20px;
   grid-template-areas:"intro" "plat" "verdict" "picker"}
-  .hero-intro{padding:0 2px}
-  .plat-wrap{position:static}
-  .verdict-card{margin-top:-26px;margin-left:6px;margin-right:6px;z-index:2}
-  section{padding:20px 16px}
-  .stamp{font-size:31px}
-  #overlap-headline{font-size:19px}
-  .paper-state{white-space:normal;text-align:right}
-  .row button,.row .btn{flex:1 1 100%}
-  .chips .chip{flex:1 1 auto}
- }
- @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important;
-  scroll-behavior:auto!important}
-  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
- }
+ .hero-intro{padding:0 2px}
+ .problem{font-size:37px;max-width:10em}
+ .pitch{font-size:15px;margin-top:13px}
+ .pitch .haggle-note,.pitch-detail{display:none}
+ .pitch-short{display:inline}
+ .hero-actions{margin-top:16px}
+ .hero-actions .btn{flex:1 1 140px}
+ #mode{font-size:10.5px;margin-top:15px}
+ .plat-sheet{padding:14px 12px 8px;transform:rotate(-.25deg);
+  box-shadow:inset 0 0 0 4px var(--sheet),inset 0 0 0 5px var(--ink),8px 9px 0 var(--shadow)}
+ .plat-head span:first-child{font-size:15px}
+ .plat-head strong{font-size:10.5px;text-align:right}
+ .map-caption{display:none}
+ .compass{width:56px;height:56px;top:52px;right:14px}
+ .cartouche{position:static;width:auto;margin:8px 0 4px;padding:10px 13px 9px;
+  display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline}
+ .cartouche .cart-title{font-size:17px;margin:0}
+ .cartouche p{font-size:11px;line-height:1.55}
+ .cartouche .cart-price{font-size:21px;margin:0 0 0 auto}
+ .plat-stamp{left:3%;bottom:auto;top:57%;font-size:clamp(25px,8.4vw,34px);
+  padding:9px 14px 7px;border-width:4px;outline-offset:-8px}
+ .verdict-card,.card{padding:20px 18px}
+ section{padding:24px 16px}
+ .page-papers section,.page-haggle section,.page-verdict section,
+ .page-evidence section{margin:16px 12px 24px;padding:26px 18px 30px;
+  box-shadow:inset 0 0 0 4px var(--sheet),inset 0 0 0 5px var(--ink),7px 8px 0 var(--shadow)}
+ .stamp{font-size:31px}
+ .paper-state{white-space:normal;text-align:right}
+ .row button,.row .btn{flex:1 1 100%}
+ .chips .chip{flex:1 1 auto}
+ footer{padding:18px 16px 28px}}
+@media (prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important;
+ scroll-behavior:auto!important}
+ ::view-transition-old(root),::view-transition-new(root){animation:none!important}}
 '''
 
 def _plot_picker(search=False):
@@ -2792,15 +2787,27 @@ def _actions():
             '<p id="status" role="status" aria-live="polite"></p>')
 
 
+COMPASS_SVG = (
+    '<svg class="compass" viewBox="0 -16 100 116" aria-hidden="true">''<g stroke="#221a10" stroke-width="1.1">''<polygon points="50,2 56,44 50,50 44,44" fill="#221a10"/>''<polygon points="50,98 56,56 50,50 44,56" fill="#e8dcbf"/>''<polygon points="2,50 44,44 50,50 44,56" fill="#e8dcbf"/>''<polygon points="98,50 56,56 50,50 56,44" fill="#221a10"/>''<polygon points="18,18 46,40 50,50 40,46" fill="#c0271a"/>''<polygon points="82,82 54,60 50,50 60,54" fill="#e8dcbf"/>''<polygon points="82,18 60,46 50,50 54,40" fill="#e8dcbf"/>''<polygon points="18,82 40,54 50,50 46,60" fill="#c0271a"/>''</g><circle cx="50" cy="50" r="4.5" fill="#e8dcbf" stroke="#221a10"/>''<text x="50" y="-4" text-anchor="middle" font-size="11" font-family="IBM Plex Mono,monospace" font-weight="700" fill="#221a10">N</text></svg>')
+
 HOME_BODY = (
     '<div class="hero-grid">'
     '%%INTRO%%'
     '<div class="picker-wrap">' + _plot_picker(search=True) + '</div>'
     '<div class="plat-wrap"><div class="plat-sheet">'
-    '<div class="plat-head"><span>Survey plat — drawn from '
-    'coordinates</span><strong>Red = same ground, twice</strong></div>'
+    '<div class="plat-head"><span>Survey plat, drawn from the '
+    'boundary coordinates</span><strong>Red ground is claimed '
+    'twice</strong></div>'
     '<svg id="map" viewBox="0 0 100 62" role="img" '
     'aria-label="Lot map drawn from survey boundary coordinates"></svg>'
+    + COMPASS_SVG +
+    '<div class="plat-stamp stamp bad" id="plat-stamp" '
+    'aria-hidden="true">DO NOT PAY</div>'
+    '<div class="cartouche"><p class="cart-title">Plat of '
+    '<span id="cart-lot">AUSTIN-12</span></p>'
+    '<p id="cart-loc">Mueller, Lot 12, Austin, Texas</p>'
+    '<p>Scale: grid in feet<br>Archive: your earlier lot files</p>'
+    '<p class="cart-price" id="cart-price">$380,000</p></div>'
     '<p class="map-caption">Every lot in the archive, drawn to scale '
     'from its boundary coordinates, in feet. Hatched red ground is '
     'where two lots claim the same land. The archive is your earlier '
@@ -3027,7 +3034,7 @@ def render_page(path, host="", mode="seeded-demo"):
         f'{label}</a>'
         for href, item_key, label, icon in NAV_ITEMS)
     intro = f"""<p class="problem">People pay for land that was
- <em>already sold</em> to someone else.</p>
+ already sold to someone else.</p>
  <p class="pitch">Before you pay, drop the seller's papers into Box.
  Your agent draws the lot from its survey coordinates<span
  class="pitch-detail">, compares it with every lot you have checked
@@ -3038,6 +3045,9 @@ def render_page(path, host="", mode="seeded-demo"):
  archive</span>. <span class="haggle-note">Haggle the
  price with Ms. Last Price too \u2014 a good price never overrides bad
  papers.</span></p>
+ <div class="hero-actions"><a class="btn" data-plot-link
+ href="/papers">Check the papers</a><a class="btn secondary"
+ data-plot-link href="/haggle">Haggle the price</a></div>
  <div id="mode">{_esc(archive_label(mode))}</div>"""
     # Home: problem text sits in the hero grid beside the plat/stamp.
     # Inner pages keep the compact pitch in the header.
@@ -3051,9 +3061,12 @@ def render_page(path, host="", mode="seeded-demo"):
 <title>{_esc(title)}</title>
 <meta name="description" content="{_esc(description)}">
 <link rel="canonical" href="{_esc(canonical)}">
-<meta name="theme-color" content="#1b2a4a">
+<meta name="theme-color" content="#171310">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,900;1,9..144,600&family=IBM+Plex+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="No Pay Yet">
 <meta property="og:title" content="{_esc(title)}">
@@ -3064,8 +3077,9 @@ def render_page(path, host="", mode="seeded-demo"):
 <meta name="twitter:title" content="{_esc(title)}">
 <meta name="twitter:description" content="{_esc(description)}">
 <meta name="twitter:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=4">
-</head><body>
+<link rel="stylesheet" href="/assets/app.css?v=5">
+</head><body class="page-{key}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ink-rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs></svg>
 <div class="app">
 <header{" class=compact" if path != "/" else ""}>
  <div class="title-row">
@@ -3084,7 +3098,7 @@ them. County records search, your own surveyor, and a title
 professional, before payment.</p></footer>
 </div>
 <nav class="bottom-nav" aria-label="Main">{bottom_nav}</nav>
-<script src="/assets/app.js?v=4" defer></script>
+<script src="/assets/app.js?v=5" defer></script>
 </body></html>'''
 
 
@@ -3098,12 +3112,12 @@ def render_404(host=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found — No Pay Yet</title>
 <meta name="description" content="That page is not in the archive.">
-<meta name="theme-color" content="#1b2a4a">
+<meta name="theme-color" content="#171310">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="Page not found — No Pay Yet">
 <meta property="og:image" content="{_esc(base + '/og.png')}">
-<link rel="stylesheet" href="/assets/app.css?v=4">
-</head><body><div class="app">
+<link rel="stylesheet" href="/assets/app.css?v=5">
+</head><body class="page-404"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ink-rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs></svg><div class="app">
 <header><div class="title-row">
 <a class="brand" href="/">{LOGO_SVG}<h1>No Pay Yet</h1></a>
 <span class="where"><strong>Austin, Texas</strong><br>Survey · Deed · Title · Stamp</span></div></header>
@@ -3113,7 +3127,7 @@ def render_404(host=""):
 if the paper is not in the file, do not pay for it.</p>
 <div class="link-cards">{nav}</div>
 </section></main></div>
-<script src="/assets/app.js?v=4" defer></script>
+<script src="/assets/app.js?v=5" defer></script>
 </body></html>'''
 
 
@@ -3152,7 +3166,7 @@ function renderHaggle(lp){
    :`Haggling, round ${lp.round} — no agreed price locked yet. Argue well, then press DEAL.`;
  if(lp.reply)$('haggle-reply').textContent=lp.reply;
  const fill=$('patience-fill');
- if(fill){fill.style.width=Math.max(0,Math.min(100,lp.patience))+'%';
+ if(fill){fill.style.transform='scaleX('+(Math.max(0,Math.min(100,lp.patience))/100)+')';
   fill.classList.toggle('low',lp.patience<=30);
   $('patience-meter').setAttribute('aria-valuenow',lp.patience)}
  const agreed=$('haggle-agreed');
@@ -3186,45 +3200,51 @@ function clipPoly(subject,clip){
 function drawMap(selected){
  const map=$('map');if(!map)return;
  const all=plots.filter(p=>p.coordinates&&p.coordinates.length);
- if(!all.length){map.innerHTML='<rect x="0" y="0" width="100" height="62" fill="#f7f1dc"/><text x="50" y="30" text-anchor="middle" font-size="4" font-family="ui-monospace,monospace" fill="#6f6450">NO SURVEY COORDINATES</text><text x="50" y="36" text-anchor="middle" font-size="3.2" font-family="ui-monospace,monospace" fill="#6f6450">in the archive yet — add a survey paper</text>';return}
+ if(!all.length){map.innerHTML='<text x="50" y="30" text-anchor="middle" font-size="4" font-family="Fraunces,Georgia,serif" font-weight="900" fill="#4c402c">No survey coordinates</text><text x="50" y="36" text-anchor="middle" font-size="3.2" font-family="IBM Plex Mono,monospace" fill="#7a6a4c">in the archive yet — add a survey paper</text>';return}
  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
  all.forEach(p=>p.coordinates.forEach(([x,y])=>{minx=Math.min(minx,x);miny=Math.min(miny,y);
   maxx=Math.max(maxx,x);maxy=Math.max(maxy,y)}));
  const pad=Math.max(6,(maxx-minx)*0.1),sx=100/(maxx-minx+pad*2),sy=62/(maxy-miny+pad*2),sc=Math.min(sx,sy);
  const X=x=>((x-minx+pad)*sc).toFixed(1),Y=y=>(62-(y-miny+pad)*sc).toFixed(1);
- let svg='<defs><pattern id="hatch" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.6" height="2.6" fill="rgba(179,35,27,.28)"/><line x1="0" y1="0" x2="0" y2="2.6" stroke="#b3231b" stroke-width="1.1"/></pattern></defs>';
- svg+='<rect x="0" y="0" width="100" height="62" fill="#f7f1dc"/>';
- for(let gx=5;gx<100;gx+=5)svg+=`<line x1="${gx}" y1="0" x2="${gx}" y2="62" stroke="${gx%25?'#e3d7b4':'#cdbd8d'}" stroke-width="0.3"/>`;
- for(let gy=5;gy<62;gy+=5)svg+=`<line x1="0" y1="${gy}" x2="100" y2="${gy}" stroke="${gy%25?'#e3d7b4':'#cdbd8d'}" stroke-width="0.3"/>`;
+ let svg='<defs><pattern id="hatch" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="2.4" fill="rgba(192,39,26,.30)"/><line x1="0" y1="0" x2="0" y2="2.4" stroke="#8f1a10" stroke-width="1"/></pattern></defs>';
+ // engraved contour lines, copied from the old plat sheets
+ for(let i=0;i<7;i++){const y0=4+i*9;
+  svg+=`<path d="M-2 ${y0} C 18 ${y0-5}, 34 ${y0+5}, 52 ${y0-2} S 84 ${y0+4}, 102 ${y0-4}" fill="none" stroke="rgba(76,64,44,.20)" stroke-width="0.35"/>`}
+ for(let gx=10;gx<100;gx+=10)svg+=`<line x1="${gx}" y1="0" x2="${gx}" y2="62" stroke="rgba(76,64,44,.14)" stroke-width="0.3"/>`;
+ for(let gy=10;gy<62;gy+=10)svg+=`<line x1="0" y1="${gy}" x2="100" y2="${gy}" stroke="rgba(76,64,44,.14)" stroke-width="0.3"/>`;
  // north arrow + scale note, like a filed plat
- svg+='<g font-family="ui-monospace,monospace" fill="#1b2a4a"><path d="M95.5 9 L93.8 13.5 L95.5 12.4 L97.2 13.5 Z" fill="#1b2a4a"/><text x="95.5" y="7.6" text-anchor="middle" font-size="3.4" font-weight="700">N</text>';
- svg+=`<text x="2.5" y="59.5" font-size="2.9" fill="#6f6450">GRID IN FEET · SURVEY COORDINATES</text></g>`;
+ // scale bar, bottom left, like the deed's chain scale
+ svg+='<g font-family="IBM Plex Mono,monospace" fill="#4c402c">';
+ for(let i=0;i<5;i++)svg+=`<rect x="${2.5+i*4}" y="57.6" width="4" height="1.5" fill="${i%2?'none':'#221a10'}" stroke="#221a10" stroke-width="0.35"/>`;
+ svg+='<text x="2.5" y="56.2" font-size="2.7">0</text><text x="20.5" y="56.2" font-size="2.7">feet, from the survey</text></g>';
  // archive lots first (dashed), selected lot on top (solid ink)
  const ordered=[...all].sort((a,b)=>(a.plot_id===selected)-(b.plot_id===selected));
  ordered.forEach(p=>{
   const pts=p.coordinates.map(([x,y])=>X(x)+','+Y(y)).join(' ');
   const sel=p.plot_id===selected;
-  svg+=`<polygon points="${pts}" fill="${sel?'rgba(27,42,74,.10)':'rgba(111,100,80,.08)'}" stroke="${sel?'#1b2a4a':'#6f6450'}" stroke-width="${sel?1.1:0.7}" ${sel?'':'stroke-dasharray="2.4 1.6"'} stroke-linejoin="round"><title>${esc(p.plot_id)} — ${esc(p.stamp)}</title></polygon>`});
+  svg+=`<polygon points="${pts}" fill="${sel?'rgba(39,75,130,.10)':'rgba(122,106,76,.10)'}" stroke="${sel?'#221a10':'#7a6a4c'}" stroke-width="${sel?1.5:0.8}" ${sel?'':'stroke-dasharray="2.6 1.7"'} stroke-linejoin="round"><title>${esc(p.plot_id)} — ${esc(p.stamp)}</title></polygon>`;
+  if(sel)svg+=`<polygon points="${pts}" fill="none" stroke="#274b82" stroke-width="0.45" transform="translate(0.7,0.7)" stroke-linejoin="round" opacity="0.65"/>`});
  // hatched overlap + big % callout: the wow, on the plat itself
  all.forEach(p=>{if(p.plot_id!==selected)return;
   (p._overlaps||[]).forEach(o=>{const q=all.find(z=>z.plot_id===o.plot_id);
    if(!q)return;
    const inter=clipPoly(p.coordinates,q.coordinates);
    if(inter.length>=3){
-    svg+=`<polygon points="${inter.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="url(#hatch)" stroke="#b3231b" stroke-width="1"><title>Overlap with ${esc(o.plot_id)}</title></polygon>`;
+    svg+=`<polygon points="${inter.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="url(#hatch)" stroke="#8f1a10" stroke-width="1.2"><title>Overlap with ${esc(o.plot_id)}</title></polygon>`;
     if(o.overlap_pct_of_this_plot>=1){
      const cx=inter.reduce((a,c)=>a+c[0],0)/inter.length;
      const cy=inter.reduce((a,c)=>a+c[1],0)/inter.length;
-     svg+=`<g text-anchor="middle" font-family="ui-monospace,monospace" style="paint-order:stroke" stroke="#fdfaf0" stroke-width="1.6"><text x="${X(cx)}" y="${Y(cy)}" font-size="8.5" font-weight="800" fill="#b3231b">${esc(o.overlap_pct_of_this_plot)}%</text><text x="${X(cx)}" y="${(parseFloat(Y(cy))+4.6).toFixed(1)}" font-size="3.1" font-weight="700" letter-spacing="0.6" fill="#b3231b">SAME GROUND</text></g>`}}})});
+     svg+=`<g text-anchor="middle" style="paint-order:stroke" stroke="#e8dcbf" stroke-width="1.8"><text x="${X(cx)}" y="${(parseFloat(Y(cy))-2.5).toFixed(1)}" font-size="12" font-weight="900" font-family="Fraunces,Georgia,serif" fill="#c0271a">${esc(o.overlap_pct_of_this_plot)}%</text><text x="${X(cx)}" y="${(parseFloat(Y(cy))+2.2).toFixed(1)}" font-size="3" font-family="IBM Plex Mono,monospace" fill="#8f1a10">same ground</text></g>`}}})});
  ordered.forEach((p,idx)=>{
-  p.coordinates.forEach(([x,y])=>{svg+=`<rect x="${(parseFloat(X(x))-1).toFixed(1)}" y="${(parseFloat(Y(y))-1).toFixed(1)}" width="2" height="2" fill="#fdfaf0" stroke="#1b2a4a" stroke-width="0.55"/>`});
+  p.coordinates.forEach(([x,y])=>{svg+=`<rect x="${(parseFloat(X(x))-1).toFixed(1)}" y="${(parseFloat(Y(y))-1).toFixed(1)}" width="2" height="2" fill="#e8dcbf" stroke="#221a10" stroke-width="0.6"/>`});
   const cx=p.coordinates.reduce((a,c)=>a+c[0],0)/p.coordinates.length;
   const cy=p.coordinates.reduce((a,c)=>a+c[1],0)/p.coordinates.length;
   const sel=p.plot_id===selected;
   // keep labels off the hatched middle: selected lot label sits high,
   // archive lot label sits low
-  const ly=parseFloat(Y(cy))+(sel?-9.5:11.5);
-  svg+=`<text x="${X(cx)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="3.9" font-weight="800" font-family="ui-monospace,monospace" letter-spacing="0.4" fill="${sel?'#1b2a4a':'#6f6450'}" stroke="#fdfaf0" stroke-width="1.1" paint-order="stroke">${esc(p.plot_id)}${sel?' — THIS LOT':' — IN ARCHIVE'}</text>`});
+  const ly=parseFloat(Y(cy))+(sel?-12.5:14.5);
+  const lx=parseFloat(X(cx))+(sel?5:-9);
+  svg+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="4.3" font-weight="900" font-family="Fraunces,Georgia,serif" fill="${sel?'#221a10':'#7a6a4c'}" stroke="#e8dcbf" stroke-width="1.2" paint-order="stroke">${esc(p.plot_id)}${sel?' — this lot':' — in archive'}</text>`});
  map.innerHTML=svg;
 }
 const PAPER_ROWS=[
@@ -3270,11 +3290,17 @@ async function showVerdict(){
  const bigOverlaps=v.overlaps.filter(o=>o.overlap_pct_of_this_plot>=1);
  const tinyOverlaps=v.overlaps.filter(o=>o.overlap_pct_of_this_plot<1);
  if($('overlap-headline'))$('overlap-headline').innerHTML=bigOverlaps.length
-  ?bigOverlaps.map(o=>`<strong style="color:#b3231b">OVERLAP: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
+  ?bigOverlaps.map(o=>`<strong>Overlap: ${esc(o.overlap_pct_of_this_plot)}% of ${esc(id)} (${esc(o.overlap_sqft)} sq ft) sits on ${esc(o.plot_id)}</strong> already in the archive. Same ground, second seller.`).join('<br>')
   :tinyOverlaps.length
    ?`<strong>No real overlap:</strong> ${esc(id)} touches ${tinyOverlaps.map(o=>esc(o.plot_id)+' by '+esc(o.overlap_sqft)+' sq ft ('+esc(o.overlap_pct_of_this_plot)+'%)').join(', ')} — under 1%, likely a survey rounding edge. Your surveyor should confirm the boundary markers.`
    :`<strong>No overlap:</strong> ${esc(id)} does not sit on any lot already in the archive.`;
  const cls=v.stamp==='DO NOT PAY'?'bad':v.stamp==='CHECK FIRST'?'warn':'ok';
+ const ps=$('plat-stamp');
+ if(ps){ps.textContent=v.stamp;ps.className='plat-stamp stamp '+cls;
+  ps.style.animation='none';void ps.offsetWidth;ps.style.animation=''}
+ if($('cart-lot'))$('cart-lot').textContent=id;
+ if($('cart-loc'))$('cart-loc').textContent=v.plot.location||'Location not on papers';
+ if($('cart-price'))$('cart-price').textContent=v.plot.price_usd?fmtUSD(v.plot.price_usd):'No price on papers';
  const price=v.plot.price_usd?'$'+Number(v.plot.price_usd).toLocaleString('en-US'):'Not on papers';
  if(v.last_price)renderHaggle(v.last_price);
  const hv=$('haggle-verdict');
@@ -3529,7 +3555,9 @@ def make_handler(store, box):
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "default-src 'self'; style-src 'self' 'unsafe-inline' "
+                "https://fonts.googleapis.com; "
+                "font-src https://fonts.gstatic.com; "
                 "script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                 "base-uri 'none'; frame-ancestors 'none'")
             if content_type.startswith(("text/html", "application/json")):
